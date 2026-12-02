@@ -2095,7 +2095,7 @@ function updateM2(dt,t,vr){
   let gp=null; if(M2.stage===2||M2.stage===3){ gp=M2.held?(target?target.base:null):new THREE.Vector3(2.75,1.2,3.4); } else if(M2.stage===5) gp=new THREE.Vector3(M2.exit.x,1.0,M2.exit.z);
   M2.guide.visible=!!gp; if(gp){ M2.guide.position.lerp(_cv.set(gp.x,gp.y+0.6+Math.sin(t*3)*0.06,gp.z),Math.min(1,dt*3)); }
   // 화면 표시
-  const show=M2.stage>=2&&M2.stage<=3; document.getElementById('pass').hidden=!show||vr; document.getElementById('cross').hidden=!(show&&M2.held)||vr; document.getElementById('fireBtns').hidden=!(show&&M2.held&&TOUCH)||vr;
+  const show=M2.stage>=2&&M2.stage<=3; document.getElementById('pass').hidden=!show||vr; document.getElementById('cross').hidden=!(show&&M2.held)||vr||panel.visible; document.getElementById('fireBtns').hidden=!(show&&M2.held&&TOUCH)||vr;
   if(vr&&frame%15===0&&show) wristDirty=true;
 }
 document.getElementById('pinBtn').addEventListener('click',()=>{ startAudio(); m2Pin(); });
