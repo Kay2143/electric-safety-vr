@@ -464,6 +464,19 @@ rbox(T+0.02,0.014,0.9,M(0xe6e2dc,{roughness:.3}),2,0.007,1.85,scene,0.003);     
 { const g=new THREE.BoxGeometry(10.3,0.1,8.3); uvWorld(g,10.3,0.1,8.3,1.4); const m=new THREE.Mesh(g,MAT.ceiling); m.position.set(0,HC+0.05,0); add(m); }
 // 창밖 하늘
 { const s=new THREE.Mesh(new THREE.SphereGeometry(40,48,24),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,toneMapped:false})); s.position.y=1.2; scene.add(s); }
+// 창밖 빗줄기: 빗소리·번개와 함께 보이도록. 떨어지는 움직임은 셰이더가 계산해서 VR에서도 가볍다
+const rainMat=(()=>{ const zones=[[-5.4,0.8,-10,-4.5],[1.2,5.8,-10,-4.5],[-11,-5.5,-1,6]], N=QUEST?900:LOW?1100:1800;
+  const pos=new Float32Array(N*6), end=new Float32Array(N*2);
+  for(let i=0;i<N;i++){ const z=zones[i%3], x=rnd(z[0],z[1]), zz=rnd(z[2],z[3]), y=Math.random(); pos.set([x,y,zz,x,y,zz],i*6); end[i*2+1]=1; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('aEnd',new THREE.BufferAttribute(end,1));
+  const m=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uFlash:{value:0},uA:{value:QUEST?1.5:1}},transparent:true,depthWrite:false,toneMapped:false,fog:false,
+    vertexShader:`attribute float aEnd; uniform float uTime; varying float vE; varying float vY;
+      void main(){ float y=fract(position.y-uTime*1.4+position.x*.37+position.z*.21)*6.5-1.5; vE=aEnd; vY=y;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position.x+aEnd*.05,y-aEnd*.45,position.z,1.); }`,
+    fragmentShader:`uniform float uFlash,uA; varying float vE; varying float vY;
+      void main(){ float a=(.08+.22*vE)*uA*(1.+uFlash*3.)*smoothstep(-1.5,-.7,vY)*(1.-smoothstep(4.2,5.,vY));
+        gl_FragColor=vec4(mix(vec3(.6,.7,.88),vec3(1.),uFlash),a); }`});
+  const s=new THREE.LineSegments(g,m); s.frustumCulled=false; s.renderOrder=-1; scene.add(s); return m; })();
 
 /* ================= 조명 ================= */
 // 밤: 창으로 들어오는 달빛 + 손전등. 전기가 돌아오면 방 조명이 켜진다.
@@ -959,6 +972,46 @@ function updateSparks(dt){ for(let i=0;i<SPARKS;i++){ if(spLife[i]<=0){ spPos[i*
   spGeo.attributes.position.needsUpdate=true;
   sparkFlash=Math.max(0,sparkFlash-dt); sparkLight.intensity=sparkFlash>0?3+Math.random()*4:0; }
 
+/* ================= 축하 연출: 정답·불 끄기 때 색종이, 빛 고리, 반짝임 ================= */
+const CONF_N=LOW?160:260, CONF_COLS=[0xffc928,0x38c97a,0x4fb3ff,0xff5d8f,0xffffff,0xb07cff].map(c=>new THREE.Color(c));
+function makeCelebrate(parent){
+  const pos=new Float32Array(CONF_N*3).fill(-50), col=new Float32Array(CONF_N*3), base=new Float32Array(CONF_N*3), vel=new Float32Array(CONF_N*3), life=new Float32Array(CONF_N), ph=new Float32Array(CONF_N);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({size:0.04,vertexColors:true,depthWrite:false,toneMapped:false,fog:false}));
+  pts.frustumCulled=false; pts.visible=false; parent.add(pts);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(0.82,1,56),new THREE.MeshBasicMaterial({color:0x7dffb0,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false}));
+  ring.rotation.x=-Math.PI/2; ring.visible=false; parent.add(ring);
+  const star=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xfff3c0,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false,fog:false,opacity:0})); star.visible=false; parent.add(star);
+  return {pos,col,base,vel,life,ph,g,pts,ring,star,next:0,rt:9,active:0};
+}
+function celebrate(sys,p,big=false){
+  const n=big?CONF_N:Math.floor(CONF_N*0.6), sp=big?1.35:1;
+  for(let k=0;k<n;k++){ const i=sys.next, j=i*3; sys.next=(sys.next+1)%CONF_N;
+    sys.pos[j]=p.x; sys.pos[j+1]=p.y; sys.pos[j+2]=p.z;
+    const a=Math.random()*Math.PI*2, out=rnd(0.25,1.1)*sp; sys.vel[j]=Math.cos(a)*out; sys.vel[j+1]=rnd(1.6,3.0)*sp; sys.vel[j+2]=Math.sin(a)*out;
+    const c=choose(CONF_COLS); sys.base[j]=c.r; sys.base[j+1]=c.g; sys.base[j+2]=c.b;
+    sys.life[i]=rnd(1.8,3.0); sys.ph[i]=rnd(0,6.28); }
+  sys.pts.visible=true; sys.active=3.2; sys.rt=0;
+  sys.ring.position.set(p.x,0.02,p.z); sys.star.position.copy(p); sys.ring.material.color.setHex(big?0xffd860:0x7dffb0);
+}
+// 플레이어 바로 앞에서 터뜨린다 (미션을 끝냈을 때)
+function celebrateHere(sys){ const c=viewCam(), p=new THREE.Vector3(), d=new THREE.Vector3(); c.getWorldPosition(p); c.getWorldDirection(d); d.y=0; if(d.lengthSq()<1e-6) d.set(0,0,-1); d.normalize(); p.addScaledVector(d,1.3); p.y=Math.max(0.6,p.y-0.5); celebrate(sys,p,true); }
+function updateCelebrate(sys,dt,t){ if(sys.active<=0) return; sys.active-=dt;
+  const drag=Math.exp(-2.4*dt);
+  for(let i=0;i<CONF_N;i++){ const j=i*3; if(sys.life[i]<=0){ sys.pos[j+1]=-50; continue; } sys.life[i]-=dt;
+    sys.vel[j+1]=Math.max(-0.6,sys.vel[j+1]-3.4*dt); sys.vel[j]*=drag; sys.vel[j+2]*=drag;   // 종이처럼 천천히 팔랑이며 내려온다
+    const fall=sys.vel[j+1]<0;
+    sys.pos[j]+=(sys.vel[j]+(fall?Math.sin(t*5+sys.ph[i])*0.3:0))*dt; sys.pos[j+1]+=sys.vel[j+1]*dt; sys.pos[j+2]+=(sys.vel[j+2]+(fall?Math.cos(t*4+sys.ph[i])*0.3:0))*dt;
+    if(sys.pos[j+1]<0.012){ sys.pos[j+1]=0.012; sys.vel[j]=sys.vel[j+2]=0; }
+    const k=(sys.pos[j+1]<=0.012?0.55:0.45+0.55*Math.abs(Math.sin(t*9+sys.ph[i])))*Math.min(1,sys.life[i]*2);   // 뒤집히며 반짝, 끝날 때 사라짐
+    sys.col[j]=sys.base[j]*k; sys.col[j+1]=sys.base[j+1]*k; sys.col[j+2]=sys.base[j+2]*k; }
+  sys.g.attributes.position.needsUpdate=true; sys.g.attributes.color.needsUpdate=true;
+  sys.rt+=dt; const k=sys.rt/0.9;
+  if(k<1){ sys.ring.visible=sys.star.visible=true; sys.ring.scale.setScalar(0.12+k*1.2); sys.ring.material.opacity=(1-k)*0.9; sys.star.scale.setScalar(0.15+Math.sin(Math.min(1,k*2)*Math.PI*0.5)*0.9); sys.star.material.opacity=(1-k); }
+  else sys.ring.visible=sys.star.visible=false;
+  if(sys.active<=0) sys.pts.visible=false; }
+const CEL={house:makeCelebrate(scene)};
+
 /* ================= 불꽃·연기 셰이더 ================= */
 // 움직이는 잡음 무늬로 불꽃 모양을 매 순간 새로 그린다 (위로 갈수록 가늘어지고 일렁인다)
 const NOISE_GLSL=`
@@ -1290,7 +1343,7 @@ function answer(i){
   ui.chosen=i; const ok=i===hz.answer;
   if(!(hz.id in solved)) solved[hz.id]=ok;
   // 분전반은 3막에서 차단기를 올려야 '고침'으로 센다
-  if(ok){ if(!(hz.id==='breaker'&&stage===1)) fixed[hz.id]=true; applySolvedVisual(hz,true); ding(); haptic(0.3,60); updateProgress(); showPanel('feedback',hz); if(hz.id==='fan'){ rescueOn=false; timerEl.hidden=true; } return; }
+  if(ok){ if(!(hz.id==='breaker'&&stage===1)) fixed[hz.id]=true; applySolvedVisual(hz,true); ding(); celebrate(CEL.house,new THREE.Vector3(...hz.marker)); haptic(0.3,60); updateProgress(); showPanel('feedback',hz); if(hz.id==='fan'){ rescueOn=false; timerEl.hidden=true; } return; }
   // 틀리면: '만약 이랬다면' 사고 장면을 잠깐 보여 준다
   (tried[hz.id]=tried[hz.id]||[]).push(i);
   const [kind]=hz.fails[i], at=new THREE.Vector3(...hz.hit.c); at.y=Math.max(0.02,at.y-hz.hit.s[1]/2);
@@ -1310,7 +1363,7 @@ function resetGame(){ for(const o of [solved,fixed,tried]) for(const k in o) del
 let powerAnim=0;
 function restorePower(){ setLever(true); clunk(); powerUp(); power=true; powerAnim=1.6; HAZARDS.forEach(h=>applySolvedVisual(h,h.id in fixed)); updateHums();
   fixed.breaker=true; updateProgress();
-  setTimeout(()=>{ fanfare(); toast('불이 들어왔어요!'); },900);
+  setTimeout(()=>{ fanfare(); toast('불이 들어왔어요!'); if(world==='house') celebrateHere(CEL.house); },900);
   setTimeout(()=>{ stage=4; scream(); applySolvedVisual(HZ('fan'),false); updateHums(); flash(0xffffff,0.25); showStory('rescue'); haptic(0.8,250); },3200); }
 function showStory(id){ ui.story=id; showPanel('story'); }
 function onAction(key){
@@ -1326,7 +1379,7 @@ function onAction(key){
   else if(key.startsWith('m2')) m2Action(key);
   else if(key==='next'){ const hz=ui.hz;
     if(hz.id==='breaker'&&stage===1){ showStory('call'); }
-    else if(hz.id==='fan'){ stage=5; fanfare(); guide.visible=false; showPanel('end'); }
+    else if(hz.id==='fan'){ stage=5; fanfare(); celebrateHere(CEL.house); guide.visible=false; showPanel('end'); }
     else if(stage===2&&EXPLORE.every(id=>id in fixed)){ stage=3; showStory('allfixed'); }
     else hidePanel(); wristDirty=true; }
   else if(key==='restart'){ if(world!=='house') returnHome(); else { resetGame(); showPanel('intro'); } }
@@ -1831,7 +1884,7 @@ function updateTravel(dt,t,vr){
 /* ================= 미션 2: 소방 체험 ================= */
 // 흐름: 화재 경보 → ① 알리고 신고 → ② 전기 불(멀티탭)을 알맞은 소화기로 끄기 → ③ 식용유 불 끄기
 //       → ④ 커튼으로 번져 커진 불: 대피 판단 → ⑤ 낮은 자세로 비상구까지 대피
-const fireScene=new THREE.Scene();
+const fireScene=new THREE.Scene(); CEL.fire=makeCelebrate(fireScene);
 const M2={built:false, stage:0, hit:[], rack:{}, held:null, heldId:null, pin:false, spraying:false, charge:1, crouch:false, pass:{},
   goals:{}, firstPick:{}, fires:{}, smokeT:0, coughT:0, sweep:0, lastYaw:null, hitNow:false, warnT:0, reignited:false, exit:new THREE.Vector3(-3.5,0,3.7), aBtn:false};
 const fireSolids=[];
@@ -2037,12 +2090,13 @@ function m2Fail(kind,title,body){ m2SprayStop(); const f=M2.fires[M2.stage===2?'
   if(kind==='shock'){ zap(); fadeTo(0.6,0.1,0x9fd8ff,()=>fadeTo(0,0.6)); haptic(1,350); } else { fireSound(); fadeTo(0.45,0.15,0xff5a1a,()=>fadeTo(0,0.7)); haptic(0.7,300); }
   STORY.m2fail={kicker:'만약 이렇게 했다면…',title,body,cta:'⟲ 시간 되감기',key:'m2rewind'}; setTimeout(()=>showStory('m2fail'),900); }
 function m2FireOut(id){ ding(); haptic(0.4,120); m2SprayStop();
+  const f=M2.fires[id]; if(f){ const p=new THREE.Vector3(); f.g.getWorldPosition(p); p.y+=0.3; celebrate(CEL.fire,p); }
   if(id==='elec'){ M2.goals.elec=M2.firstPick.elec==='abc'; toast('전기 불을 껐어요!'); setTimeout(()=>{ if(world!=='fire') return; M2.stage=3; M2.fires.oil.lit=true; M2.fires.oil.hp=0.9; showStory('m2oil'); m2Cap('주방 프라이팬에서 불이! 알맞은 소화기로 꺼요'); },1400); }
   else if(id==='oil'){ M2.goals.oil=M2.firstPick.oil==='k'&&!M2.reignited; toast('식용유 불을 껐어요!');
     setTimeout(()=>{ if(world!=='fire') return; M2.stage=4; const c=M2.fires.curtain; c.lit=true; c.hp=1; c.boost=0.8; M2.curtain.material=M(0x3a2a20,{roughness:1}); m2Alarm(true); m2Cap('커튼으로 불이 번졌어요!');
       M2.smoke.material.opacity=0.55; M2.smoke2.material.opacity=0.35; setTimeout(()=>{ if(world==='fire'&&M2.stage===4){ ui.chosen=null; showPanel('question',M2Q.evac); } },1800); },1600); }
 }
-function m2Finish(){ M2.stage=6; M2.goals.smoke=M2.smokeT<2.5; m2Alarm(false); fanfare(); fadeTo(0.7,0.4,0xffffff,()=>{ fadeTo(0,0.8); showPanel('m2end'); }); }
+function m2Finish(){ M2.stage=6; M2.goals.smoke=M2.smokeT<2.5; m2Alarm(false); fanfare(); celebrateHere(CEL.fire); fadeTo(0.7,0.4,0xffffff,()=>{ fadeTo(0,0.8); showPanel('m2end'); }); }
 
 /* ---------- 매 프레임 ---------- */
 const _tp=new THREE.Vector3(), _ad=new THREE.Vector3(), _cv=new THREE.Vector3(), _hp=new THREE.Vector3();
@@ -2073,13 +2127,24 @@ function updateM2(dt,t,vr){
         else if(far&&M2.warnT<=0){ toast('너무 멀어요! 3~4m 안으로 다가가요'); M2.warnT=2; }
         else if(!near&&!far){ target.idle=0;
           const kind=M2.stage===2?'elec':'oil', ext=M2.heldId;
+          if(!(kind in M2.firstPick)) M2.firstPick[kind]=ext;   // 앞의 불에서 쓰던 소화기를 그대로 들고 와 뿌려도 '처음 고른 것'으로 센다
           if(ext==='water'&&kind==='elec') return m2Fail('shock','물을 뿌리자 찌릿! 감전됐어요','물은 전기를 통하게 해요. 전기 불에 물을 뿌리면 물줄기를 타고 전기가 몸으로 흘러요. 전기 불에는 ABC 분말 소화기를 써요.');
           if(ext==='water'&&kind==='oil') return m2Fail('fire','기름이 "펑" 하고 튀며 불길이 치솟았어요!','뜨거운 기름에 물이 닿으면 물이 순식간에 끓어오르며 불붙은 기름을 사방으로 튀겨요. 식용유 불에는 절대 물을 뿌리지 말고 K급 소화기를 써요.');
+          // K급(주방용) 약제는 물이 섞인 액체라 전기가 통한다
+          if(ext==='k'&&kind==='elec') return m2Fail('shock','K급 약제를 뿌리자 찌릿! 감전됐어요','K급(주방용) 소화기 약제는 물이 섞인 액체라 전기가 통해요. 전기가 흐르는 곳에 뿌리면 약제 줄기를 타고 전기가 몸으로 흘러요. 전기 불에는 ABC 분말 소화기를 써요.');
           let rate=0.2*(1+Math.min(1.5,M2.sweep/0.8));
-          if(ext==='k'&&kind==='elec'){ rate*=0.3; if(M2.warnT<=0){ toast('주방용 K급이라 전기 불에는 잘 안 꺼져요. ABC 분말이 알맞아요'); M2.warnT=3; } }
+          const wrongOil=ext==='abc'&&kind==='oil';
+          if(wrongOil){ rate*=0.85;
+            // 분말의 센 압력이 뜨거운 기름을 튀겨 불길이 자꾸 치솟는다 (겉불은 잡히지만, 아래 '다시 붙기'로 끝내 꺼지지 않는다)
+            M2.flareT=(M2.flareT||0)-dt;
+            if(M2.flareT<=0){ M2.flareT=rnd(0.9,1.5); target.boost=Math.max(target.boost,0.75); haptic(0.5,120); if(audioOn) noiseHit(sfxIn,{freq:400,dur:.35,peak:.45});
+              if(M2.warnT<=0){ toast('분말 압력에 기름이 튀면서 불길이 치솟아요!'); M2.warnT=3; } } }
           target.hp-=rate*dt;
           if(target.hp<=0){ target.hp=0;
-            if(kind==='oil'&&ext==='abc'&&!M2.reignited){ M2.reignited=true; target.lit=true; target.hp=0.02; m2SprayStop(); setTimeout(()=>{ if(world!=='fire') return; target.hp=0.75; target.boost=0.9; if(audioOn) fireSound(); showStory('m2reig'); },1600); }
+            // 분말로는 겉불만 잡힐 뿐, 기름이 뜨거워서 몇 번을 꺼도 다시 붙는다
+            if(wrongOil){ const first=!M2.reignited; M2.reignited=true; target.lit=true; target.hp=0.02; m2SprayStop();
+              setTimeout(()=>{ if(world!=='fire'||!target.lit) return; target.hp=first?0.75:0.9; target.boost=first?0.9:1.2; if(audioOn) fireSound(); haptic(0.7,250);
+                if(first) showStory('m2reig'); else toast('또 다시 붙었어요! 식용유 불은 분말로는 꺼지지 않아요. K급 소화기로 꺼요'); },1600); }
             else { target.lit=false; m2FireOut(kind); } } } }
       if(M2.charge<=0){ m2SprayStop(); toast('소화기가 비었어요. 보관함에서 새것을 골라요'); }
     } }
@@ -2153,7 +2218,7 @@ renderer.setAnimationLoop(()=>{
   if(world==='fire'){
     if(!vr){ if(!panel.visible&&!fader.on) walkDesktop(dt); applyView(); }
     else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } if(!panel.visible) walkVR(dt); }
-    updateM2(dt,t,vr); viewCam().getWorldDirection(_f);
+    updateM2(dt,t,vr); updateCelebrate(CEL.fire,dt,t); viewCam().getWorldDirection(_f);
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
     if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
     if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(travelCap.textContent+'\n'+((M2.stage===2||M2.stage===3)?passLine():''),null); }
@@ -2189,14 +2254,15 @@ renderer.setAnimationLoop(()=>{
     if(powerAnim<=0){ torch.intensity=0; hemi.color.setHex(0xfff0dc); hemi.groundColor.setHex(0x5a4a3a); hemi.intensity=0.28; } }
   if(stage===4&&!('fan' in fixed)){ for(const l of roomLights) if(l.userData.room==='kid') l.intensity=l.userData.on*(Math.random()<0.12?0.15:0.85+Math.random()*0.15); }
   else if(stage===5) for(const l of roomLights) if(l.userData.room==='kid') l.intensity=l.userData.on;
-  if(boltT>0){ boltT-=dt; const f=boltT>0.38||(boltT<0.26&&boltT>0.18)?1:0; sun.intensity=MOON_I+f*9; hemi.intensity=(power?0.28:0.22)+f*0.6; }
-  else if(sun.intensity!==MOON_I){ sun.intensity=MOON_I; hemi.intensity=power?0.28:0.22; }
+  if(boltT>0){ boltT-=dt; const f=boltT>0.38||(boltT<0.26&&boltT>0.18)?1:0; sun.intensity=MOON_I+f*9; hemi.intensity=(power?0.28:0.22)+f*0.6; rainMat.uniforms.uFlash.value=f; }
+  else if(sun.intensity!==MOON_I){ sun.intensity=MOON_I; hemi.intensity=power?0.28:0.22; rainMat.uniforms.uFlash.value=0; }
+  rainMat.uniforms.uTime.value=t;
 
   // 위험 장면 움직임: 고장 난 선풍기는 전기가 돌아온 뒤 구조 장면에서만 돈다
   if(stage===4&&!('fan' in fixed)){ H.fan.blades.rotation.z+=dt*(8+Math.sin(t*7)*6); if(Math.random()<0.06){ emit(H.fan.spark,10); crackle(HZ('fan'),3); } }
   H.water.material.normalMap.offset.set(t*0.01,t*0.013);
   const now=new Date(); clockHands.s.rotation.z=-now.getSeconds()/60*Math.PI*2; clockHands.m.rotation.z=-(now.getMinutes()+now.getSeconds()/60)/60*Math.PI*2; clockHands.h.rotation.z=-((now.getHours()%12)+now.getMinutes()/60)/12*Math.PI*2;
-  updateSparks(dt); updateFire(dt,t); updateFriend(t);
+  updateSparks(dt); updateFire(dt,t); updateFriend(t); updateCelebrate(CEL.house,dt,t);
   if(failT>0){ failT-=real; if(failT<=0) showPanel('fail',failHz); }
   if(rescueOn){ const before=Math.ceil(rescueT); rescueT=Math.max(0,rescueT-real); const s=Math.ceil(rescueT); if(s!==before){ timerEl.textContent=s>0?`${s}초`:'서둘러요!'; wristDirty=true; if(s===0) toast('시간이 지났어요! 그래도 끝까지 구해요'); } }
 
