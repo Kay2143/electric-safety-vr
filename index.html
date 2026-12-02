@@ -54,6 +54,9 @@ body.touch .bottom{padding-left:calc(max(16px,env(safe-area-inset-left,0px)) + 1
 #joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,201,40,.88);box-shadow:0 2px 10px rgba(0,0,0,.4)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);font:700 16px var(--body);color:var(--muted);transition:opacity .6s}
 #loading.done{opacity:0;pointer-events:none}
+/* 다음 미션으로 이동하는 동안에는 집 안내(지도·목표)를 숨긴다 */
+body.travel .brand, body.travel .mapcard, body.travel #mission, body.travel #act, body.travel #timer{display:none!important}
+#travelCap{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);padding:8px 18px;font:400 18px var(--display);color:var(--volt);white-space:nowrap;pointer-events:none}
 @media (max-width:560px){
   #map{width:112px;height:90px}
   .brand b{font-size:16px}
@@ -88,6 +91,7 @@ body.touch .bottom{padding-left:calc(max(16px,env(safe-area-inset-left,0px)) + 1
   </div>
 </div>
 <div id="joy" hidden><i></i></div>
+<div id="travelCap" class="card" hidden></div>
 <div id="loading">집 안을 준비하고 있어요…</div>
 
 <script type="importmap">{"imports":{
@@ -935,15 +939,17 @@ SND.drip=posSound(4.78,0.7,3.85,0.9,'bath');
 SND.clock=posSound(-0.4,2.05,-3.95,0.7,'living');
 for(const hz of HAZARDS){ const room=hz.room; hz.snd=posSound(...hz.marker, hz.id==='fan'?0.9:0.7, room); }
 let audioOn=false, muted=false;
+// 집 안 배경음(실내 공기, 빗소리) 묶음: 다른 장소로 이동하면 줄인다
+const ambBus=actx.createGain(); ambBus.connect(listener.getInput());
 function startAudio(){
   if(actx.state!=='running') actx.resume();
   if(audioOn) return; audioOn=true;
   // 실내 공기 소리
   const rt=actx.createBufferSource(); rt.buffer=BROWN; rt.loop=true; const lp=actx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=260; const rg=actx.createGain(); rg.gain.value=0.05;
-  rt.connect(lp).connect(rg).connect(listener.getInput()); rt.start();
+  rt.connect(lp).connect(rg).connect(ambBus); rt.start();
   // 창밖 빗소리
   const rain=actx.createBufferSource(); rain.buffer=NOISE; rain.loop=true; const rh=actx.createBiquadFilter(); rh.type='highpass'; rh.frequency.value=900; const rl=actx.createBiquadFilter(); rl.type='lowpass'; rl.frequency.value=5200; const rgn=actx.createGain(); rgn.gain.value=0.045;
-  rain.connect(rh).connect(rl).connect(rgn).connect(listener.getInput()); rain.start();
+  rain.connect(rh).connect(rl).connect(rgn).connect(ambBus); rain.start();
   // 냉장고 웅웅 (전기가 들어와야 난다)
   const fi=SND.fridge.userData.input; SND.fridgeGain=actx.createGain(); SND.fridgeGain.gain.value=power?1:0; SND.fridgeGain.connect(fi);
   [[50,'triangle',.22],[100,'sine',.1],[150,'sine',.04]].forEach(([f,ty,v])=>{ const o=actx.createOscillator(), g=actx.createGain(); o.type=ty; o.frequency.value=f; g.gain.value=v; o.connect(g).connect(SND.fridgeGain); o.start(); });
@@ -1070,7 +1076,20 @@ function layout(ctx,draw){
     text(stars===3?'완벽해요! 민준이네 집이 한결 안전해졌어요.': stars===2?'잘했어요! 틀린 부분만 다시 기억해 두세요.':'괜찮아요. 한 번 더 해 보면 금방 익숙해져요.',30,'500','#c9d6df',44); gap(22);
     text('꼭 기억할 세 가지',28,'700','#ffc928',40); gap(6);
     ['젖은 손으로 전기제품과 플러그를 만지지 않기','누전차단기가 자꾸 내려가면 억지로 올리지 말고 원인 찾기','감전 사고가 나면 맨손 대신 전원부터 끊고 119'].forEach(s=>{ text('· '+s,30,'500','#f1f5f7',46); });
-    gap(30); cta('처음부터 다시 모험','restart');
+    gap(30); cta('다음 미션으로 출발','nextmission'); gap(14); cta('처음부터 다시 모험','restart',true);
+  } else if(ui.mode==='travel'){
+    text('다음 미션',30,'400','#ffc928',40,DFONT); gap(6);
+    text('어떻게 이동할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
+    text('몇 초 동안 신나게 이동한 뒤 다음 미션 장소에 도착해요.',30,'500','#c9d6df',44); gap(22);
+    TRAVELS.forEach((tr,i)=>{ option(`${tr.name} · ${tr.desc}`,i,'tr_'+tr.id); gap(14); });
+    if(renderer.xr.isPresenting){ gap(4); text('어지러우면 잠깐 눈을 감거나 아래를 봐도 괜찮아요.',26,'500','#9fb3c1',38); }
+    gap(16); cta('처음부터 다시 모험','restart',true);
+  } else if(ui.mode==='arrive'){
+    text('도착',30,'400','#ffc928',40,DFONT); gap(6);
+    text('다음 미션 장소에 왔어요!',52,'400','#f1f5f7',64,DFONT); gap(14);
+    text('다음 미션은 지금 준비하고 있어요. 다른 방법으로 한 번 더 이동해 보거나, 처음부터 다시 할 수 있어요.',30,'500','#c9d6df',44); gap(22);
+    TRAVELS.forEach((tr,i)=>{ option(`${tr.name} 한 번 더`,i,'tr_'+tr.id); gap(14); });
+    gap(16); cta('처음부터 다시 모험','home',true);
   }
   return y+56;
 }
@@ -1088,8 +1107,8 @@ function renderPanel(){
 const _p=new THREE.Vector3(), _d=new THREE.Vector3();
 function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
 function placePanel(){
-  if(!renderer.xr.isPresenting){ pitch=0; applyView(); }
-  rig.updateMatrixWorld(true);
+  if(!renderer.xr.isPresenting&&world!=='travel'){ pitch=0; applyView(); }
+  let root=rig; while(root.parent) root=root.parent; root.updateMatrixWorld(true);
   const cam=viewCam(); cam.getWorldPosition(_p); cam.getWorldDirection(_d); _d.y=0; _d.normalize();
   let dist=1.3;
   if(!renderer.xr.isPresenting){ const vh=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)); dist=Math.max(1.1,(PW/2+0.06)/(vh*camera.aspect),(panel.scale.y/2+0.05)/vh); }
@@ -1186,7 +1205,10 @@ function onAction(key){
     else if(hz.id==='fan'){ stage=5; fanfare(); guide.visible=false; showPanel('end'); }
     else if(stage===2&&EXPLORE.every(id=>id in fixed)){ stage=3; showStory('allfixed'); }
     else hidePanel(); wristDirty=true; }
-  else if(key==='restart'){ resetGame(); showPanel('intro'); }
+  else if(key==='restart'){ if(world!=='house') returnHome(); else { resetGame(); showPanel('intro'); } }
+  else if(key==='home') returnHome();
+  else if(key==='nextmission') showPanel('travel');
+  else if(key.startsWith('tr_')) startTravel(key.slice(3));
 }
 function openHazard(hz){ if(audioOn) whoosh();
   if(stage===3&&hz.id==='breaker'){ showStory('restore'); return; }
@@ -1268,6 +1290,7 @@ function walkVR(dt){
 const ray=new THREE.Raycaster();
 function pickRay(){
   if(panel.visible){ const h=ray.intersectObject(panel)[0]; return h?{type:'panel',hit:h}:null; }
+  if(world!=='house') return null;
   if(failT>0) return null;
   const h=ray.intersectObjects(hitboxes.filter(b=>b.userData.hz.sprite.visible))[0]; return h?{type:'hz',hz:h.object.userData.hz,hit:h}:null;
 }
@@ -1421,8 +1444,246 @@ function vrPerf(on){
   scene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); });
 }
 
+/* ================= 다음 미션으로: 이동 연출 ================= */
+// 세 가지 이동 방법. 다음 미션 장소는 아직 자리만 만들어 둔 '도착 광장'이다.
+const TRAVELS=[
+  {id:'coaster', name:'롤러코스터 타고 가기', desc:'밤하늘 도시 위를 달려요', cap:'롤러코스터 출발!'},
+  {id:'fly',     name:'하늘을 날아서 가기',   desc:'노을 구름 위를 날아요',   cap:'하늘을 나는 중…'},
+  {id:'hole',    name:'블랙홀로 빨려 들어가기', desc:'우주를 가로질러요',     cap:'블랙홀에 빨려 들어가는 중…'},
+];
+let world='house';                       // 'house' 집 · 'travel' 이동 중 · 'arrive' 도착
+const travelScene=new THREE.Scene();
+const carrier=new THREE.Group(); travelScene.add(carrier);   // 이동하는 동안 플레이어(rig)를 태우는 받침
+const TW={mode:null,curve:null,len:0,s:0,v:0,t:0,dur:0,roll:0,ending:false,snd:[],clack:0,rings:[]};
+const worlds={};
+const travelCap=document.getElementById('travelCap');
+const UP=new THREE.Vector3(0,1,0), _fw=new THREE.Vector3(), _sd=new THREE.Vector3(), _up2=new THREE.Vector3(), _m4=new THREE.Matrix4(), _q4=new THREE.Quaternion(), _rq=new THREE.Quaternion(), ZAX=new THREE.Vector3(0,0,1);
+travelScene.add(new THREE.HemisphereLight(0x9fb4ff,0x20182a,0.9));
+const tSun=new THREE.DirectionalLight(0xffe2c4,1.6); tSun.position.set(40,80,30); travelScene.add(tSun);
+
+// 길(곡선) 위의 한 점에 받침을 놓는다. pitchK: 오르내림을 얼마나 따라갈지(VR은 멀미를 줄이려 약하게)
+function poseOn(curve,u,roll,pitchK,look){
+  const p=curve.getPointAt(u); _fw.copy(curve.getTangentAt(u));
+  if(look) _fw.lerp(_up2.copy(look).sub(p).normalize(),0.8).normalize();   // 블랙홀처럼 바라볼 곳이 있으면 그쪽으로
+  const h=Math.hypot(_fw.x,_fw.z)||1e-4, a=Math.atan2(_fw.y,h)*pitchK;
+  _fw.set(_fw.x/h*Math.cos(a),Math.sin(a),_fw.z/h*Math.cos(a)).normalize();
+  _sd.crossVectors(_fw,UP).normalize(); _up2.crossVectors(_sd,_fw).normalize();
+  _m4.makeBasis(_sd,_up2,_fw.clone().negate()); _q4.setFromRotationMatrix(_m4);
+  if(roll) _q4.multiply(_rq.setFromAxisAngle(ZAX,roll));
+  carrier.position.copy(p); carrier.quaternion.copy(_q4);
+}
+function turnRate(curve,u){ const a=curve.getTangentAt(Math.max(0,u-0.004)), b=curve.getTangentAt(Math.min(1,u+0.004)); let d=Math.atan2(b.x,b.z)-Math.atan2(a.x,a.z); if(d>Math.PI) d-=2*Math.PI; if(d<-Math.PI) d+=2*Math.PI; return d/(0.008*TW.len||1); }
+function starField(n,r,size=1.6){ const p=new Float32Array(n*3); for(let i=0;i<n;i++){ const v=new THREE.Vector3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().multiplyScalar(r*rnd(.85,1)); p.set([v.x,v.y,v.z],i*3); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  return new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size,sizeAttenuation:false,toneMapped:false,fog:false})); }
+function skySphere(tex,r){ const m=new THREE.Mesh(new THREE.SphereGeometry(r,40,20),new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,toneMapped:false,fog:false,depthWrite:false})); m.renderOrder=-1; return m; }
+function portalRing(r,color){ const g=new THREE.Group();
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(r,r*0.08,16,64),new THREE.MeshBasicMaterial({color,toneMapped:false})); g.add(ring);
+  const inner=new THREE.Mesh(new THREE.CircleGeometry(r*0.96,64),new THREE.MeshBasicMaterial({map:swirlTex,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,side:THREE.DoubleSide})); g.add(inner); g.userData.inner=inner;
+  const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,blending:THREE.AdditiveBlending,transparent:true,opacity:.55,depthWrite:false,toneMapped:false})); halo.scale.setScalar(r*2.6); g.add(halo);
+  return g; }
+const swirlTex=mkTex((()=>{ const c=cvs(256,256), x=c.getContext('2d'); const g=x.createRadialGradient(128,128,0,128,128,128); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.35,'rgba(140,220,255,.7)'); g.addColorStop(1,'rgba(60,80,255,0)'); x.fillStyle=g; x.fillRect(0,0,256,256);
+  x.strokeStyle='rgba(255,255,255,.55)'; x.lineWidth=5; for(let k=0;k<6;k++){ x.beginPath(); for(let i=0;i<=60;i++){ const a=k*Math.PI/3+i*0.09, r=i*2; const px=128+Math.cos(a)*r, py=128+Math.sin(a)*r; i?x.lineTo(px,py):x.moveTo(px,py); } x.stroke(); } return c; })());
+
+/* ---------- 1) 롤러코스터: 밤의 도시 위 ---------- */
+function buildCoaster(){
+  const W=new THREE.Group(); travelScene.add(W);
+  W.add(skySphere(skyTex,900));
+  const P=[[0,18,0],[0,21,-9],[0,24,-19],[0,23,-27],[0,12,-46],[0,3.5,-62],[5,4,-78],[17,7,-92],[34,10,-99],[52,13,-94],[64,12,-80],[68,6,-62],[66,3.5,-44],[58,5,-27],[46,8,-12],[38,9,0],[34,9,8]];
+  const curve=new THREE.CatmullRomCurve3(P.map(a=>new THREE.Vector3(...a)),false,'centripetal'), len=curve.getLength();
+  const N=Math.ceil(len), L=[], R=[], C=[], sleepers=[], posts=[];
+  for(let i=0;i<=N;i++){ const u=i/N, p=curve.getPointAt(u), t=curve.getTangentAt(u), sd=new THREE.Vector3().crossVectors(t,UP).normalize(), up=new THREE.Vector3().crossVectors(sd,t).normalize();
+    L.push(p.clone().addScaledVector(sd,-0.55)); R.push(p.clone().addScaledVector(sd,0.55)); C.push(p.clone().addScaledVector(up,-0.35));
+    _m4.makeBasis(sd,up,t.clone().negate()); sleepers.push(new THREE.Matrix4().compose(p.clone().addScaledVector(up,-0.08),new THREE.Quaternion().setFromRotationMatrix(_m4),new THREE.Vector3(1,1,1)));
+    if(i%6===0&&p.y>1.5) posts.push(p.clone()); }
+  const railMat=new THREE.MeshStandardMaterial({color:0xe0303a,metalness:.4,roughness:.35,emissive:0x5a0a10,emissiveIntensity:.8});
+  for(const pts of [L,R]) W.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),N*2,0.06,6,false),railMat));
+  W.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(C),N*2,0.14,8,false),new THREE.MeshStandardMaterial({color:0x8a1d24,metalness:.4,roughness:.5})));
+  const sl=new THREE.InstancedMesh(new THREE.BoxGeometry(1.4,0.07,0.22),new THREE.MeshStandardMaterial({color:0x3a3f47,roughness:.7}),sleepers.length); sleepers.forEach((m,i)=>sl.setMatrixAt(i,m)); W.add(sl);
+  const po=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16,0.22,1,8).translate(0,0.5,0),new THREE.MeshStandardMaterial({color:0xcfd5dc,metalness:.5,roughness:.4}),posts.length);
+  posts.forEach((p,i)=>po.setMatrixAt(i,new THREE.Matrix4().compose(new THREE.Vector3(p.x,0,p.z),new THREE.Quaternion(),new THREE.Vector3(1,p.y-0.4,1)))); W.add(po);
+  // 레일 옆 꼬마전구
+  const bulbs=[]; for(let i=0;i<=N;i+=3){ bulbs.push(L[i],R[i]); }
+  const bu=new THREE.InstancedMesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0xffd27a,toneMapped:false}),bulbs.length); bulbs.forEach((p,i)=>bu.setMatrixAt(i,new THREE.Matrix4().makeTranslation(p.x,p.y+0.08,p.z))); W.add(bu);
+  // 땅과 불 켜진 빌딩
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshStandardMaterial({color:0x0d121b,roughness:1})); ground.rotation.x=-Math.PI/2; W.add(ground);
+  const winTex=mkTex((()=>{ const c=cvs(64,128), x=c.getContext('2d'); x.fillStyle='#000'; x.fillRect(0,0,64,128); for(let yy=4;yy<128;yy+=8) for(let xx=4;xx<64;xx+=8) if(Math.random()<.45){ x.fillStyle=Math.random()<.75?'#ffcf86':'#9fd0ff'; x.fillRect(xx,yy,4,5); } return c; })());
+  const B=QUEST?140:260, bm=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1).translate(0,0.5,0),new THREE.MeshStandardMaterial({color:0x1a2230,roughness:.8,emissive:0xffffff,emissiveMap:winTex,emissiveIntensity:.9}),B);
+  const flat=P.map(a=>[a[0],a[2]]); let k=0;
+  while(k<B){ const x=rnd(-200,260), z=rnd(-300,180); if(flat.some(([a,b])=>Math.hypot(x-a,z-b)<14)) continue;
+    const h=rnd(6,Math.hypot(x-30,z+45)>90?55:24); bm.setMatrixAt(k++,new THREE.Matrix4().compose(new THREE.Vector3(x,0,z),new THREE.Quaternion(),new THREE.Vector3(rnd(6,14),h,rnd(6,14)))); }
+  W.add(bm);
+  // 출발 승강장, 도착 포털
+  rbox(4,0.3,8,new THREE.MeshStandardMaterial({color:0x2a3340,roughness:.6}),0,17.55,2.5,W,0.05);
+  const end=curve.getPointAt(1), et=curve.getTangentAt(1); const portal=portalRing(3.4,0x7fdcff); portal.position.copy(end).addScaledVector(et,-1); portal.lookAt(end.clone().add(et)); W.add(portal);
+  // 탈것
+  const cart=new THREE.Group(); const red=new THREE.MeshStandardMaterial({color:0xd8343c,metalness:.3,roughness:.35});
+  rbox(1.3,0.55,1.9,red,0,0.28,0.1,cart,0.12); rbox(1.2,0.08,1.0,MAT.black,0,0.5,0.35,cart,0.03); rbox(1.2,0.6,0.12,red,0,0.75,0.95,cart,0.05);
+  const bar=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.035,8,24,Math.PI),new THREE.MeshStandardMaterial({color:0x8a6a26,metalness:.5,roughness:.5})); bar.position.set(0,0.62,-0.25); bar.rotation.x=-0.5; cart.add(bar);
+  for(const sx of [-0.6,0.6]) for(const sz of [-0.6,0.7]){ const w=cyl(0.1,0.1,0.08,MAT.black,sx,0.02,sz,cart,12); w.rotation.z=Math.PI/2; }
+  W.userData={curve,len,portal,cart,crest:P[2][1],sCrest:len*0.075,fog:new THREE.FogExp2(0x0b1224,0.006),bg:0x070c18};
+  W.visible=false; return W;
+}
+/* ---------- 2) 하늘 날기: 노을 구름 위 ---------- */
+const twilightTex=mkTex((()=>{ const w=1024,h=512,c=cvs(w,h), x=c.getContext('2d'); const g=x.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#0b1033'); g.addColorStop(.32,'#35286a'); g.addColorStop(.44,'#b0507a'); g.addColorStop(.5,'#f3a35c'); g.addColorStop(.54,'#7a4a72'); g.addColorStop(1,'#1c1636'); x.fillStyle=g; x.fillRect(0,0,w,h);
+  for(let i=0;i<500;i++){ x.fillStyle=`rgba(255,255,255,${rnd(.2,.9)})`; x.fillRect(rnd(0,w),rnd(0,h*0.3),1,1); }
+  const sg=x.createRadialGradient(w*0.5,h*0.5,4,w*0.5,h*0.5,90); sg.addColorStop(0,'rgba(255,240,200,1)'); sg.addColorStop(.2,'rgba(255,190,110,.8)'); sg.addColorStop(1,'rgba(255,150,80,0)'); x.fillStyle=sg; x.fillRect(w*0.5-90,h*0.5-90,180,180); return c; })());
+const cloudTex=mkTex((()=>{ const c=cvs(256,256), x=c.getContext('2d'); for(let i=0;i<14;i++){ const cx=rnd(70,186), cy=rnd(90,166), r=rnd(30,70); const g=x.createRadialGradient(cx,cy,0,cx,cy,r); g.addColorStop(0,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,256,256); } softEdge(x,256); return c; })());
+function buildFly(){
+  const W=new THREE.Group(); travelScene.add(W);
+  const sky=skySphere(twilightTex,900); sky.rotation.y=Math.PI; W.add(sky);
+  const P=[[0,10,0],[-8,13,-45],[12,17,-100],[2,12,-160],[-18,16,-220],[-4,20,-280],[0,21,-330],[0,21,-345]];
+  const curve=new THREE.CatmullRomCurve3(P.map(a=>new THREE.Vector3(...a)),false,'centripetal'), len=curve.getLength();
+  const n=QUEST?90:200; for(let i=0;i<n;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,color:i%3?0xf2c6d8:0xffd9b0,transparent:true,opacity:.85,depthWrite:false,fog:true}));
+    const z=rnd(-420,60), x=rnd(-160,160)+(Math.abs(z)<1?0:0); s.position.set(x,rnd(-22,2)+(Math.random()<.12?rnd(18,30):0),z); s.scale.setScalar(rnd(22,48)); W.add(s); }
+  // 떠 있는 섬
+  const isl=[[-30,6,-70],[34,2,-140],[-40,8,-200],[28,10,-260],[-22,4,-320]];
+  for(const [x,y,z] of isl){ const g=grp(x,y,z,rnd(0,6),W); const rock=cyl(9,1.2,9,new THREE.MeshStandardMaterial({color:0x6b5440,roughness:.9}),0,-4.5,0,g,10); rock.castShadow=false;
+    cyl(9.2,9,0.9,new THREE.MeshStandardMaterial({color:0x5f9a4c,roughness:.85}),0,0.4,0,g,10).castShadow=false;
+    for(let t=0;t<5;t++){ const a=rnd(0,6), r=rnd(1,6); const tr=new THREE.Mesh(new THREE.ConeGeometry(1.1,3.5,8),new THREE.MeshStandardMaterial({color:0x2f6b3a,roughness:.8})); tr.position.set(Math.cos(a)*r,2.6,Math.sin(a)*r); g.add(tr); } }
+  // 통과할 금빛 고리
+  const rings=[]; for(let i=1;i<=7;i++){ const u=i/8.2, p=curve.getPointAt(u), t=curve.getTangentAt(u);
+    const r=new THREE.Mesh(new THREE.TorusGeometry(3.2,0.22,10,48),new THREE.MeshBasicMaterial({color:0xffc928,toneMapped:false})); r.position.copy(p); r.lookAt(p.clone().add(t)); W.add(r); rings.push(r); }
+  const end=curve.getPointAt(1), et=curve.getTangentAt(1); const portal=portalRing(4,0xffd27a); portal.position.copy(end).addScaledVector(et,-1); portal.lookAt(end.clone().add(et)); W.add(portal);
+  const buddy=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x9fe0ff,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false})); buddy.scale.setScalar(0.9); W.add(buddy);
+  W.userData={curve,len,rings,portal,buddy,fog:new THREE.FogExp2(0x8a5a7e,0.0035),bg:0x2a1f44};
+  W.visible=false; return W;
+}
+/* ---------- 3) 블랙홀: 우주 ---------- */
+const diskTex=mkTex((()=>{ const s=1024,c=cvs(s,s), x=c.getContext('2d'), m=s/2; const g=x.createRadialGradient(m,m,m*0.27,m,m,m);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.08,'rgba(255,236,180,.95)'); g.addColorStop(.3,'rgba(255,150,60,.75)'); g.addColorStop(.65,'rgba(190,60,40,.35)'); g.addColorStop(1,'rgba(90,20,40,0)');
+  x.fillStyle=g; x.beginPath(); x.arc(m,m,m,0,7); x.arc(m,m,m*0.27,0,7,true); x.fill();
+  for(let i=0;i<260;i++){ const r=m*rnd(.3,.95), a=rnd(0,7), l=rnd(.2,.9); x.strokeStyle=`rgba(255,${Math.round(rnd(160,240))},150,${rnd(.05,.25)})`; x.lineWidth=rnd(1,4); x.beginPath(); x.arc(m,m,r,a,a+l); x.stroke(); } return c; })());
+// 가장자리가 부드럽게 사라지도록 둥근 마스크를 씌운다
+function softEdge(x,s){ x.globalCompositeOperation='destination-in'; const m=x.createRadialGradient(s/2,s/2,s*0.2,s/2,s/2,s/2); m.addColorStop(0,'rgba(0,0,0,1)'); m.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=m; x.fillRect(0,0,s,s); x.globalCompositeOperation='source-over'; }
+const nebTex=mkTex((()=>{ const c=cvs(256,256), x=c.getContext('2d'); for(let i=0;i<10;i++){ const cx=rnd(80,176), cy=rnd(80,176), r=rnd(40,90); const g=x.createRadialGradient(cx,cy,0,cx,cy,r); g.addColorStop(0,'rgba(255,255,255,.35)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,256,256); } softEdge(x,256); return c; })());
+function buildHole(){
+  const W=new THREE.Group(); travelScene.add(W);
+  W.add(starField(QUEST?1800:3500,700,QUEST?1.4:1.8));
+  for(let i=0;i<9;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:nebTex,color:[0x6a4cff,0xff4fa0,0x3fb0ff][i%3],blending:THREE.AdditiveBlending,transparent:true,opacity:.35,depthWrite:false,toneMapped:false,fog:false}));
+    s.position.set(rnd(-400,400),rnd(-200,200),rnd(-600,100)); s.scale.setScalar(rnd(180,380)); W.add(s); }
+  const C=new THREE.Vector3(0,0,-260);
+  const bh=new THREE.Group(); bh.position.copy(C); W.add(bh);
+  bh.add(new THREE.Mesh(new THREE.SphereGeometry(18,48,32),new THREE.MeshBasicMaterial({color:0x000000})));
+  const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff9a50,blending:THREE.AdditiveBlending,transparent:true,opacity:.55,depthWrite:false,toneMapped:false})); halo.scale.setScalar(150); halo.renderOrder=-0.5; bh.add(halo);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(19.5,0.7,12,96),new THREE.MeshBasicMaterial({color:0xffd9a0,toneMapped:false})); bh.add(ring);
+  const disk=new THREE.Mesh(new THREE.RingGeometry(22,82,160,4),new THREE.MeshBasicMaterial({map:diskTex,transparent:true,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
+  disk.rotation.x=-1.28; bh.add(disk);
+  // 블랙홀 쪽으로 감아 들어가는 길
+  const pts=[]; const K=44; for(let k=0;k<=K;k++){ const f=k/K, r=250*Math.pow(1-f,1.15), a=f*Math.PI*2.4; pts.push(new THREE.Vector3(C.x+Math.sin(a)*r, 22*(1-f)*Math.cos(a*0.7), C.z+Math.cos(a)*r)); }
+  const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal'), len=curve.getLength();
+  // 빛줄기 (속도감)
+  const NS=QUEST?240:420, sp=new Float32Array(NS*6), sd=[]; for(let i=0;i<NS;i++){ let x,y; do{ x=rnd(-40,40); y=rnd(-40,40); }while(Math.hypot(x,y)<3); const z=rnd(-220,0); sd.push([x,y,z]); }
+  const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+  const streaks=new THREE.LineSegments(sg,new THREE.LineBasicMaterial({color:0xcfe6ff,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false})); streaks.frustumCulled=false; streaks.visible=false;
+  W.userData={curve,len,disk,halo,streaks,sd,center:C,fog:null,bg:0x000000};
+  W.visible=false; return W;
+}
+/* ---------- 도착 광장 (다음 미션 자리) ---------- */
+function buildArrive(){
+  const W=new THREE.Group(); travelScene.add(W); W.position.set(0,-3000,0);
+  W.add(starField(2500,600,1.6));
+  for(let i=0;i<6;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:nebTex,color:[0x4c6cff,0xa04fff][i%2],blending:THREE.AdditiveBlending,transparent:true,opacity:.3,depthWrite:false,toneMapped:false,fog:false})); s.position.set(rnd(-300,300),rnd(-60,200),rnd(-500,-100)); s.scale.setScalar(rnd(160,300)); W.add(s); }
+  const planet=new THREE.Mesh(new THREE.SphereGeometry(60,48,32),new THREE.MeshStandardMaterial({color:0x3a6fb0,roughness:.8,emissive:0x0a1a40})); planet.position.set(-160,40,-380); W.add(planet);
+  cyl(5,4.4,0.5,new THREE.MeshStandardMaterial({color:0x2b3442,metalness:.6,roughness:.35}),0,-0.25,0,W,48);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(5,0.08,8,96),new THREE.MeshBasicMaterial({color:0x7fdcff,toneMapped:false})); rim.rotation.x=Math.PI/2; rim.position.y=0.01; W.add(rim);
+  const gate=portalRing(2.2,0xffc928); gate.position.set(0,2.4,-4.5); W.add(gate);
+  const sc=cvs(1024,256), x=sc.getContext('2d'); x.fillStyle='rgba(10,20,28,.88)'; x.beginPath(); x.roundRect(8,8,1008,240,40); x.fill(); x.strokeStyle='#ffc928'; x.lineWidth=6; x.stroke();
+  x.fillStyle='#ffc928'; x.font=`400 64px ${DFONT}`; x.textAlign='center'; x.fillText('다음 미션',512,110); x.fillStyle='#c9d6df'; x.font=`700 44px ${FONT}`; x.fillText('곧 이 문이 열려요',512,190);
+  const st=new THREE.CanvasTexture(sc); st.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(3.2,0.8),new THREE.MeshBasicMaterial({map:st,transparent:true,toneMapped:false})); sign.position.set(0,5.1,-4.5); W.add(sign);
+  W.userData={gate,fog:null,bg:0x03040c};
+  W.visible=false; return W;
+}
+let travelBuilt=false;
+function buildTravelWorlds(){ if(travelBuilt) return; travelBuilt=true; worlds.coaster=buildCoaster(); worlds.fly=buildFly(); worlds.hole=buildHole(); worlds.arrive=buildArrive(); worlds.hole.userData.streaks&&carrier.add(worlds.hole.userData.streaks); }
+function showWorld(id){ for(const k in worlds) worlds[k].visible=k===id; const u=worlds[id].userData; travelScene.background=new THREE.Color(u.bg); travelScene.fog=u.fog||null; }
+
+/* ---------- 화면 전환(어둡게·하얗게) ---------- */
+const fadeSphere=new THREE.Mesh(new THREE.SphereGeometry(0.3,16,12),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0,side:THREE.BackSide,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));
+fadeSphere.renderOrder=50; fadeSphere.visible=false; camera.add(fadeSphere);
+const fader={t:0,dur:0,from:0,to:0,cb:null,on:false};
+function fadeTo(op,dur,color,cb){ if(color!==undefined) fadeSphere.material.color.setHex(color); fader.from=fadeSphere.material.opacity; fader.to=op; fader.t=0; fader.dur=dur; fader.cb=cb||null; fader.on=true; fadeSphere.visible=true; }
+function updateFader(dt){ if(!fader.on) return; fader.t+=dt; const k=Math.min(1,fader.t/fader.dur); fadeSphere.material.opacity=fader.from+(fader.to-fader.from)*k;
+  if(k>=1){ fader.on=false; if(fader.to<=0) fadeSphere.visible=false; const cb=fader.cb; fader.cb=null; if(cb) cb(); } }
+
+/* ---------- 이동 소리 ---------- */
+function loopSnd(buf,type,freq,q=0.8){ const s=actx.createBufferSource(); s.buffer=buf; s.loop=true; const f=actx.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=actx.createGain(); g.gain.value=0; s.connect(f).connect(g).connect(sfxIn); s.start(); const o={s,f,g}; TW.snd.push(o); return o; }
+function oscSnd(type,freq){ const o=actx.createOscillator(); o.type=type; o.frequency.value=freq; const g=actx.createGain(); g.gain.value=0; o.connect(g).connect(sfxIn); o.start(); const r={s:o,f:o,g}; TW.snd.push(r); return r; }
+function stopTravelSnd(){ const t=actx.currentTime; for(const o of TW.snd){ try{ o.g.gain.setTargetAtTime(0,t,.15); o.s.stop(t+0.8); }catch(e){} } TW.snd=[]; }
+const setG=(o,v)=>{ if(o) o.g.gain.setTargetAtTime(v,actx.currentTime,0.08); }, setF=(o,v)=>{ if(o) o.f.frequency.setTargetAtTime(v,actx.currentTime,0.08); };
+
+/* ---------- 출발 · 이동 · 도착 ---------- */
+const seatLift=()=>renderer.xr.isPresenting&&seated?SEAT_LIFT:0;
+function startTravel(id){
+  const tr=TRAVELS.find(x=>x.id===id); if(!tr||fader.on||world==='travel') return;   // 이동 중에 또 누르면 무시
+  hidePanel(); startAudio(); buildTravelWorlds();
+  fadeTo(1,0.5,0x000000,()=>{
+    world='travel'; TW.mode=id; const W=worlds[id], u=W.userData; showWorld(id);
+    TW.curve=u.curve; TW.len=u.len; TW.s=0; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set();
+    TW.dur=id==='hole'?10.5:0;
+    carrier.add(rig); rig.position.set(0,(id==='coaster'?0.15:0)+seatLift(),0); rig.rotation.set(0,0,0); yaw=0; pitch=0; camera.rotation.set(0,0,0);
+    if(id==='coaster'){ carrier.add(u.cart); u.cart.position.set(0,-0.05,-0.45); }   // 앞자리에 앉아 차 앞부분이 보이게 else if(worlds.coaster.userData.cart.parent===carrier) carrier.remove(worlds.coaster.userData.cart);
+    worlds.hole.userData.streaks.visible=id==='hole';
+    camera.far=2500; camera.fov=72; camera.updateProjectionMatrix(); camera.position.y=renderer.xr.isPresenting?camera.position.y:(id==='coaster'?0.95:EYE);
+    poseOn(TW.curve,0,0,renderer.xr.isPresenting?0.35:1);
+    document.body.classList.add('travel'); travelCap.textContent=tr.cap; travelCap.hidden=false; wristMsg=tr.cap; wristMsgT=3; wristDirty=true;
+    if(audioOn){ ambBus.gain.setTargetAtTime(0,actx.currentTime,.3);
+      if(id==='coaster'){ TW.a=loopSnd(NOISE,'bandpass',900,.6); TW.b=loopSnd(BROWN,'lowpass',160); }
+      else if(id==='fly'){ TW.a=loopSnd(NOISE,'bandpass',700,.5); TW.b=loopSnd(BROWN,'lowpass',220); }
+      else { TW.a=loopSnd(BROWN,'lowpass',60,1.2); TW.b=oscSnd('sine',70); TW.c=oscSnd('triangle',220); } }
+    fadeTo(0,0.7);
+  });
+}
+function arrive(){
+  stopTravelSnd(); world='arrive'; showWorld('arrive'); carrier.remove(worlds.coaster.userData.cart);
+  worlds.arrive.add(rig); rig.position.set(0,seatLift(),3.4); rig.rotation.set(0,0,0); yaw=0; pitch=-0.05; camera.fov=72; camera.position.y=renderer.xr.isPresenting?camera.position.y:EYE; camera.updateProjectionMatrix();
+  worlds.hole.userData.streaks.visible=false; travelCap.textContent='다음 미션 장소에 도착!'; wristMsg='다음 미션 장소에 도착!'; wristMsgT=3; wristDirty=true;
+  fadeTo(0,1.0,undefined,()=>{ fanfare(); showPanel('arrive'); });
+}
+function returnHome(){ hidePanel();
+  fadeTo(1,0.5,0x000000,()=>{ stopTravelSnd(); world='house'; scene.add(rig); carrier.remove(worlds.coaster?.userData.cart||new THREE.Object3D());
+    camera.far=90; camera.fov=72; camera.updateProjectionMatrix(); camera.position.y=EYE; rig.rotation.set(0,0,0);
+    document.body.classList.remove('travel'); travelCap.hidden=true; if(audioOn) ambBus.gain.setTargetAtTime(1,actx.currentTime,.3);
+    resetGame(); rig.position.y=seatLift(); showPanel('intro'); fadeTo(0,0.6); });
+}
+function updateTravel(dt,t,vr){
+  if(world==='arrive'){ const g=worlds.arrive.userData.gate; g.userData.inner.rotation.z-=dt*0.8; return; }
+  const W=worlds[TW.mode], U=W.userData; TW.t+=dt; let u;
+  if(TW.mode==='coaster'){
+    const h=TW.curve.getPointAt(Math.min(1,TW.s/TW.len)).y;
+    if(TW.s<U.sCrest){ TW.v=6; TW.clack+=TW.v*dt; if(TW.clack>0.7){ TW.clack=0; if(audioOn){ noiseHit(sfxIn,{type:'bandpass',freq:2600,q:2,dur:.03,peak:.35}); } } }
+    else TW.v=Math.max(7,Math.sqrt(36+2*9.8*Math.max(0,U.crest-h))*(1-0.12*TW.s/TW.len));
+    TW.s+=TW.v*dt; u=Math.min(1,TW.s/TW.len);
+    if(audioOn){ setG(TW.a,Math.min(0.5,(TW.v/22)**2*0.5)); setF(TW.a,500+TW.v*60); setG(TW.b,Math.min(0.35,TW.v/60)); }
+  } else if(TW.mode==='fly'){
+    TW.v=Math.min(30,8+TW.t*14); TW.s+=TW.v*dt; u=Math.min(1,TW.s/TW.len);
+    U.buddy.position.copy(TW.curve.getPointAt(Math.min(1,u+0.025))).add(new THREE.Vector3(Math.sin(t*2)*0.8,0.6+Math.cos(t*3)*0.4,0));
+    for(const r of U.rings){ if(!TW.passed.has(r)&&r.position.distanceTo(carrier.position)<4){ TW.passed.add(r); r.material.color.setHex(0x7dffb0); if(audioOn) ding(); } }
+    if(audioOn){ setG(TW.a,0.25); setF(TW.a,600+Math.sin(t*0.7)*200); setG(TW.b,0.18); }
+  } else {
+    const f=Math.min(1,TW.t/TW.dur); u=f*f*(1.6-0.6*f); TW.s=u*TW.len;   // 점점 빨라진다
+    U.disk.rotation.z+=dt*(0.4+f*2.5);
+    // 빛줄기: 빨라질수록 길고 많이
+    const sp=40+f*f*900, pos=U.streaks.geometry.attributes.position.array, ln=0.5+f*f*18;
+    U.sd.forEach((d,i)=>{ d[2]+=sp*dt; if(d[2]>2) d[2]-=222; pos.set([d[0],d[1],d[2],d[0],d[1],d[2]-ln],i*6); });
+    U.streaks.geometry.attributes.position.needsUpdate=true; U.streaks.material.opacity=Math.min(1,0.15+f*1.2);
+    if(!vr){ camera.fov=72+48*f*f*f; camera.updateProjectionMatrix(); }
+    if(audioOn){ setG(TW.a,0.15+f*0.55); setF(TW.a,50+f*f*500); setG(TW.b,0.25*f); setF(TW.b,70-f*40); setG(TW.c,0.05+f*0.08); setF(TW.c,220+f*f*1400); }
+    if(f>0.6&&vr&&Math.random()<0.05) haptic(0.2+f*0.5,60);
+  }
+  // 커브에서 몸이 기울어지는 느낌 (VR에서는 기울이지 않는다)
+  const target=vr?0:THREE.MathUtils.clamp(-turnRate(TW.curve,u)*(TW.mode==='fly'?26:16),-0.7,0.7);
+  TW.roll+=(target-TW.roll)*Math.min(1,dt*3);
+  poseOn(TW.curve,Math.min(u,0.9999),TW.roll+(TW.mode==='hole'&&!vr?u*u*0.9:0),vr?0.35:1,TW.mode==='hole'?U.center:null);
+  if(TW.mode==='hole'&&!vr&&u>0.6){ const a=(u-0.6)*0.25; carrier.position.x+=rnd(-a,a); carrier.position.y+=rnd(-a,a); }
+  for(const k of ['coaster','fly']){ const p=worlds[k].userData.portal; if(p) p.userData.inner.rotation.z-=dt*1.5; }
+  if(!TW.ending&&u>=(TW.mode==='hole'?0.9:0.985)){ TW.ending=true; fadeTo(1,TW.mode==='hole'?0.9:0.45,0xffffff,arrive); if(audioOn&&TW.mode!=='hole') whoosh(); }
+}
+
 /* ================= 화면 효과 ================= */
-let composer=null;
+let composer=null, travelComposer=null;
 async function setupPost(){
   if(LOW) return;
   try{
@@ -1439,6 +1700,11 @@ async function setupPost(){
     c.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.32,0.45,0.92));
     c.addPass(new OutputPass());
     composer=c;
+    // 이동 장면용: 빛 번짐만 (블랙홀·포털이 빛나 보이도록)
+    const tc=new EffectComposer(renderer,new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:4}));
+    tc.setPixelRatio(renderer.getPixelRatio()); tc.setSize(innerWidth,innerHeight);
+    tc.addPass(new RenderPass(travelScene,camera)); tc.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.7,0.5,0.75)); tc.addPass(new OutputPass());
+    travelComposer=tc;
   }catch(e){ composer=null; }
 }
 // 실내 조명 배경(HDRI): 불러오지 못하면 기본 실내 반사를 그대로 쓴다
@@ -1453,12 +1719,28 @@ async function setupPost(){
 }catch(e){ console.warn('HDRI를 불러오지 못해 기본 실내 반사를 씁니다.',e); } })();
 
 /* ================= 반복 ================= */
-addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); if(composer) composer.setSize(innerWidth,innerHeight); if(panel.visible&&!renderer.xr.isPresenting) placePanel(); });
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); if(composer) composer.setSize(innerWidth,innerHeight); if(travelComposer) travelComposer.setSize(innerWidth,innerHeight); if(panel.visible&&!renderer.xr.isPresenting) placePanel(); });
 const clock=new THREE.Clock(); let frame=0;
 const _f=new THREE.Vector3();
 renderer.setAnimationLoop(()=>{
   const raw=clock.getDelta(), dt=Math.min(raw,0.05), t=clock.elapsedTime, vr=renderer.xr.isPresenting; frame++;
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
+  updateFader(real);
+  // 다음 미션으로 이동 중이거나 도착 광장에 있을 때는 집 장면 대신 이동 장면을 그린다
+  if(world!=='house'){
+    updateTravel(dt,t,vr);
+    if(!vr&&world==='arrive') applyView();
+    if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
+    if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
+    if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(world==='arrive'?'다음 미션 장소':travelCap.textContent,null); }
+    if(vr){ if(panel.parent!==travelScene) travelScene.add(panel); let best=null;
+      for(const c of controllers){ castFromController(c); const res=pickRay(); const d=res?res.hit.distance:4; c.userData.line.scale.z=d; c.userData.dot.position.z=-d; if(res&&!best) best=res; }
+      setHover(best); renderer.render(travelScene,camera); }
+    else { if(panel.parent!==uiScene) uiScene.add(panel);
+      if(travelComposer) travelComposer.render(); else renderer.render(travelScene,camera);
+      if(panel.visible){ renderer.autoClear=false; renderer.clearDepth(); renderer.render(uiScene,camera); renderer.autoClear=true; } }
+    return;
+  }
   if(!vr){ if(started&&!panel.visible) walkDesktop(dt); applyView(); }
   else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } if(started&&!panel.visible) walkVR(dt); }
 
@@ -1524,7 +1806,7 @@ Promise.race([Promise.all([document.fonts.load(`500 30px "Noto Sans KR"`),docume
 // 점검용 손잡이 (화면에는 영향 없음)
 window.__vr={ get stage(){ return stage; }, get ui(){ return {mode:ui.mode,story:ui.story,hz:ui.hz&&ui.hz.id,chosen:ui.chosen}; }, get fixed(){ return {...fixed}; }, get solved(){ return {...solved}; },
   act:k=>onAction(k), answer:i=>answer(i), open:id=>openHazard(HZ(id)), correct:id=>HZ(id).answer, wrong:id=>[0,1,2].find(i=>i!==HZ(id).answer&&!(tried[id]||[]).includes(i)),
-  goto:(x,z,y)=>{ player.x=x; player.z=z; rig.position.set(x,rig.position.y,z); if(y!==undefined){ yaw=y; } }, get panel(){ return panel.visible; }, get failT(){ return failT; }, stars:()=>starCount() };
+  goto:(x,z,y)=>{ player.x=x; player.z=z; rig.position.set(x,rig.position.y,z); if(y!==undefined){ yaw=y; } }, get panel(){ return panel.visible; }, get failT(){ return failT; }, stars:()=>starCount(), get world(){ return world; }, get travelU(){ return TW.len?TW.s/TW.len:0; } };
 // 첫 화면 클릭에서 소리를 깨운다 (브라우저 규칙)
 addEventListener('pointerdown',()=>{ if(!audioOn&&started) startAudio(); },{once:false});
 </script>
