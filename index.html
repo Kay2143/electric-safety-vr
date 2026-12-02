@@ -87,6 +87,7 @@ body.fire .brand, body.fire .mapcard, body.fire #mission, body.fire #act, body.f
     <div class="card mapcard"><canvas id="map" width="300" height="240" aria-label="집 지도"></canvas></div>
     <div class="tools">
       <button class="btn ghost" id="sndBtn" type="button">소리 켜짐</button>
+      <button class="btn ghost" id="gfxBtn" type="button" title="VR 화질: 자동은 퀘스트 3·3S에서 고화질, 퀘스트 2에서 가볍게">화질: 자동</button>
       <button class="btn" id="vrBtn" type="button" hidden>VR로 들어가기</button>
     </div>
   </div>
@@ -958,20 +959,59 @@ function updateSparks(dt){ for(let i=0;i<SPARKS;i++){ if(spLife[i]<=0){ spPos[i*
   spGeo.attributes.position.needsUpdate=true;
   sparkFlash=Math.max(0,sparkFlash-dt); sparkLight.intensity=sparkFlash>0?3+Math.random()*4:0; }
 
+/* ================= 불꽃·연기 셰이더 ================= */
+// 움직이는 잡음 무늬로 불꽃 모양을 매 순간 새로 그린다 (위로 갈수록 가늘어지고 일렁인다)
+const NOISE_GLSL=`
+float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return v; }`;
+const FX_VERT=`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+const FIRE_FRAG=`uniform float uTime,uSeed,uOpacity,uCore; varying vec2 vUv;`+NOISE_GLSL+`
+void main(){ vec2 uv=vUv; float t=uTime*1.7+uSeed;
+  vec2 q=vec2(uv.x*2.6, uv.y*2.2-t);
+  float n=fbm(q+vec2(fbm(q*1.6+vec2(0.,-t*0.7)),0.)*0.8);
+  float w=abs(uv.x-.5+(n-.5)*0.25*uv.y)*2.;                 // 가운데서 벗어난 정도 (위로 갈수록 흔들림)
+  float body=1.-smoothstep(.0,1.,w/(1.05-uv.y*0.85));       // 위로 갈수록 좁아지는 불꽃 몸통
+  float f=clamp(body*(n*1.7-uv.y*0.9),0.,1.);
+  f*=smoothstep(0.,.08,uv.y);
+  vec3 c=mix(vec3(.55,.06,.0),vec3(1.,.42,.04),smoothstep(.08,.45,f));
+  c=mix(c,vec3(1.,.88,.55),smoothstep(.5,.9,f));
+  float a=smoothstep(.06,.35,f)*uOpacity;
+  if(uCore>.5){ c=vec3(1.,.85,.5)*f*1.4; a=f*uOpacity; }
+  gl_FragColor=vec4(c,a); }`;
+const SMOKE_FRAG=`uniform float uTime,uSeed,uOpacity; varying vec2 vUv;`+NOISE_GLSL+`
+void main(){ vec2 uv=vUv; float t=uTime*0.35+uSeed;
+  float n=fbm(vec2(uv.x*2.2+sin(uv.y*3.+t)*0.3, uv.y*1.8-t));
+  float spread=.25+uv.y*.55, d=abs(uv.x-.5)/spread;           // 위로 갈수록 넓게 퍼진다
+  float a=(1.-smoothstep(.3,1.,d))*smoothstep(.0,.2,uv.y)*(1.-smoothstep(.65,1.,uv.y))*smoothstep(.25,.65,n);
+  gl_FragColor=vec4(vec3(.1,.095,.09)+n*.1, min(1.,a*1.4)*uOpacity); }`;
+const FX_GEO=new THREE.PlaneGeometry(1,1,1,1).translate(0,0.5,0);
+function fxMesh(frag,blend){ const m=new THREE.Mesh(FX_GEO,new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uSeed:{value:rnd(0,50)},uOpacity:{value:1},uCore:{value:0}},vertexShader:FX_VERT,fragmentShader:frag,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:blend,toneMapped:false,fog:false}));
+  m.frustumCulled=false; m.renderOrder=6; return m; }
+// 불 한 덩어리: 바깥 불꽃 + 밝은 속불꽃 + 연기. 항상 보는 사람 쪽으로 돌아선다.
+function makeFlameSet(parent){ const g=new THREE.Group(); parent.add(g);
+  const outer=fxMesh(FIRE_FRAG,THREE.NormalBlending), core=fxMesh(FIRE_FRAG,THREE.AdditiveBlending), smoke=fxMesh(SMOKE_FRAG,THREE.NormalBlending);
+  core.material.uniforms.uCore.value=1; core.material.uniforms.uSeed.value=outer.material.uniforms.uSeed.value; smoke.renderOrder=5;
+  g.add(smoke,outer,core); return {g,outer,core,smoke}; }
+const _camW=new THREE.Vector3(), _fxW=new THREE.Vector3();
+function poseFlameSet(fs,t,size,k,smokeK=1){
+  viewCam().getWorldPosition(_camW); fs.g.getWorldPosition(_fxW); fs.g.rotation.y=Math.atan2(_camW.x-_fxW.x,_camW.z-_fxW.z);
+  const w=size*1.1*Math.max(0.15,k), h=size*1.9*Math.max(0.15,k);
+  fs.outer.scale.set(w,h,1); fs.core.scale.set(w*0.62,h*0.7,1); fs.core.position.z=0.01;
+  fs.smoke.scale.set(size*2.4,size*4.2,1); fs.smoke.position.set(0,h*0.45,-0.02);
+  for(const m of [fs.outer,fs.core,fs.smoke]) m.material.uniforms.uTime.value=t;
+  fs.outer.material.uniforms.uOpacity.value=Math.min(1,k*1.6); fs.core.material.uniforms.uOpacity.value=Math.min(1,k*1.2);
+  fs.smoke.material.uniforms.uOpacity.value=Math.min(0.85,k*0.9)*smokeK; }
+
 /* ================= 사고 장면 (틀렸을 때 '만약 이랬다면') ================= */
-const fireFx={group:new THREE.Group(), flames:[], smoke:[], t:0, at:new THREE.Vector3()};
-scene.add(fireFx.group); fireFx.group.visible=false;
-for(let i=0;i<7;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:flameTex,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending})); s.userData={ox:rnd(-.2,.2),oz:rnd(-.2,.2),ph:rnd(0,6),sz:rnd(.35,.7)}; fireFx.group.add(s); fireFx.flames.push(s); }
-for(let i=0;i<14;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false,opacity:0})); s.userData={ox:rnd(-.2,.2),oz:rnd(-.2,.2),d:rnd(0,1)}; fireFx.group.add(s); fireFx.smoke.push(s); }
+const fireFx={group:new THREE.Group(), t:0, at:new THREE.Vector3()};
+scene.add(fireFx.group); fireFx.group.visible=false; fireFx.fs=makeFlameSet(fireFx.group);
 function startFire(p){ fireFx.at.copy(p); fireFx.t=3.2; fireFx.group.position.copy(p); fireFx.group.visible=true; }
 function stopFire(){ fireFx.t=0; fireFx.group.visible=false; }
 function updateFire(dt,t){
   if(fireFx.t<=0) return; fireFx.t-=dt; if(fireFx.t<=0){ stopFire(); return; }
   const grow=Math.min(1,(3.2-fireFx.t)/0.8), fade=Math.min(1,fireFx.t/0.6), k=grow*fade;
-  for(const s of fireFx.flames){ const u=s.userData, f=0.75+0.25*Math.sin(t*14+u.ph)+0.1*Math.random();
-    s.position.set(u.ox,0.12+u.sz*0.5*f*k,u.oz); s.scale.set(u.sz*k,u.sz*1.5*f*k,1); s.material.opacity=0.9*fade; }
-  for(const s of fireFx.smoke){ const u=s.userData, ph=((3.2-fireFx.t)*0.45+u.d)%1;
-    s.position.set(u.ox+ph*0.2,0.3+ph*1.6,u.oz); s.scale.setScalar(0.3+ph*0.9); s.material.opacity=0.4*Math.sin(ph*Math.PI)*fade*grow; }
+  poseFlameSet(fireFx.fs,t,0.75,k,1.2);
   sparkLight.color.setHex(0xff7a2a); sparkLight.position.set(fireFx.at.x,fireFx.at.y+0.4,fireFx.at.z); sparkLight.intensity=(6+Math.random()*3)*k;
   if(Math.random()<0.15) emit(new THREE.Vector3(fireFx.at.x+rnd(-.1,.1),fireFx.at.y+0.2,fireFx.at.z+rnd(-.1,.1)),2,0.8);
 }
@@ -1531,11 +1571,23 @@ function updateGuide(dt,t,target,wp){
   const pulse=1+0.15*Math.sin(t*6); guideHalo.scale.setScalar(0.2*pulse); guideHalo.material.opacity=0.9*near; guideCore.material.opacity=near; guideLight.intensity=power?0.3:1.2;
 }
 
-// VR 가벼운 모드: 퀘스트 2에서 끊기지 않도록 그림자와 장식 조명을 끈다 (들어갈 때 한 번만 바꾼다)
+// VR 화질. 자동: 퀘스트 3·3S(성능 여유)는 고화질, 퀘스트 2 등은 가볍게.
+// 가볍게: 그림자와 장식 조명을 끄고 화면 가장자리 해상도를 낮춘다 (VR에 들어갈 때 한 번만 바꾼다)
+const IS_Q3=/Quest 3/i.test(navigator.userAgent);
+let GFX='auto'; try{ GFX=localStorage.getItem('vr-gfx')||'auto'; }catch(e){}
+const hq=()=>GFX==='high'||(GFX==='auto'&&IS_Q3);
+const gfxBtn=document.getElementById('gfxBtn');
+function gfxLabel(){ gfxBtn.textContent='화질: '+(GFX==='auto'?`자동(${hq()?'고화질':'가볍게'})`:GFX==='high'?'고화질':'가볍게'); }
+gfxBtn.addEventListener('click',()=>{ GFX={auto:'high',high:'light',light:'auto'}[GFX]; try{ localStorage.setItem('vr-gfx',GFX); }catch(e){} gfxLabel();
+  toast(hq()?'VR 고화질: 그림자와 조명 효과를 켜요 (퀘스트 3·3S 권장)':'VR 가볍게: 끊김 없이 부드럽게 (퀘스트 2 권장)'); });
+gfxLabel();
 function vrPerf(on){
-  renderer.shadowMap.enabled=!on; sun.castShadow=!on; torch.castShadow=!on&&!LOW;
-  for(const l of extraLights) l.visible=!on;
-  scene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); });
+  const light=on&&!hq();
+  renderer.shadowMap.enabled=!light; sun.castShadow=!light; torch.castShadow=!light&&(!LOW||hq());
+  if(on&&hq()) for(const L of [sun,torch]){ if(L.shadow.mapSize.x!==1024){ L.shadow.mapSize.set(1024,1024); if(L.shadow.map){ L.shadow.map.dispose(); L.shadow.map=null; } } }
+  for(const l of extraLights) l.visible=!light;
+  renderer.xr.setFoveation(light?1:0.35);
+  for(const s of [scene,travelScene,fireScene]) s.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); });
 }
 
 /* ================= 다음 미션으로: 이동 연출 ================= */
@@ -1833,17 +1885,14 @@ function extModel(id){ const g=new THREE.Group(), e=EXT[id];
   cord([[0.03,0.5,0.03],[0.09,0.35,0.07],[0.1,0.42,-0.08],[0.04,0.5,-0.2]],MAT.black,0.012,g);
   const nz=cyl(0.012,0.024,id==='k'?0.16:0.09,MAT.black,0.03,0.5,id==='k'?-0.27:-0.24,g,12); nz.rotation.x=Math.PI/2;
   const tip=new THREE.Object3D(); tip.position.set(0.03,0.5,id==='k'?-0.36:-0.29); g.add(tip); g.userData={tip,pin}; return g; }
-// 불: 바깥 불꽃은 진한 주황(흰 벽에서도 보이게), 안쪽 불꽃은 밝게 더한다
-function fireSrc(parent,x,y,z,size){ const g=new THREE.Group(); g.position.set(x,y,z); parent.add(g); const f={g,size,hp:0,lit:false,flames:[],smoke:[],idle:9,boost:0,base:new THREE.Vector3(x,y,z)};
-  for(let i=0;i<12;i++){ const outer=i%2===0; const s=new THREE.Sprite(new THREE.SpriteMaterial({map:flameTex,color:outer?0xff5a12:0xffc060,transparent:true,depthWrite:false,blending:outer?THREE.NormalBlending:THREE.AdditiveBlending})); s.userData={ox:rnd(-.5,.5),oz:rnd(-.5,.5),ph:rnd(0,6),k:rnd(.6,1.1)}; g.add(s); f.flames.push(s); }
-  for(let i=0;i<10;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false,opacity:0})); s.userData={ox:rnd(-.3,.3),oz:rnd(-.3,.3),d:rnd(0,1)}; g.add(s); f.smoke.push(s); }
+// 불: 셰이더 불꽃 두 겹(큰 불은 세 겹) + 연기 + 일렁이는 불빛
+function fireSrc(parent,x,y,z,size){ const g=new THREE.Group(); g.position.set(x,y,z); parent.add(g); const f={g,size,hp:0,lit:false,sets:[],idle:9,boost:0,base:new THREE.Vector3(x,y,z)};
+  const n=size>1?3:2; for(let i=0;i<n;i++){ const fs=makeFlameSet(g); fs.g.position.set((i-(n-1)/2)*size*0.35,0,rnd(-.05,.05)); fs.k=i===0?1:rnd(.6,.85); f.sets.push(fs); }
   f.light=new THREE.PointLight(0xff7a2a,0,7,2); f.light.position.y=0.4; g.add(f.light); g.visible=false; return f; }
 function updateFireSrc(f,dt,t){
   if(!f.lit){ f.g.visible=false; f.light.intensity=0; return; }
   f.g.visible=true; f.boost=Math.max(0,f.boost-dt*0.7); const k=Math.min(1.6,f.hp+f.boost), S=f.size;
-  for(const s of f.flames){ const u=s.userData, fl=0.75+0.25*Math.sin(t*13+u.ph)+0.1*Math.random();
-    s.position.set(u.ox*S*0.6,S*(0.2+0.5*fl*u.k)*k,u.oz*S*0.6); s.scale.set(S*0.9*k*u.k,S*1.5*k*u.k*fl,1); s.material.opacity=Math.min(1,0.4+k); }
-  for(const s of f.smoke){ const u=s.userData, ph=(t*0.35+u.d)%1; s.position.set(u.ox+ph*0.3,S*0.6+ph*2.2,u.oz); s.scale.setScalar((0.3+ph*1.2)*Math.max(0.4,S)); s.material.opacity=0.35*Math.sin(ph*Math.PI)*Math.min(1,k+0.2); }
+  f.sets.forEach((fs,i)=>poseFlameSet(fs,t+i*3.1,S*(i===0?1:S>1?0.95:0.75),k*fs.k,i===0?1:0));
   f.light.intensity=(1.6+Math.random()*1.0)*k*Math.max(0.6,S);
   f.idle+=dt; if(f.idle>2.5&&f.hp>0&&f.hp<1) f.hp=Math.min(1,f.hp+0.05*dt);   // 그냥 두면 다시 커진다
 }
@@ -1904,7 +1953,7 @@ function buildFireWorld(){ if(M2.built) return; M2.built=true;
     const hb=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.85,0.42),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})); hb.position.set(e.x,0.55,3.55); hb.userData.ext={id,x:e.x,z:3.55}; R.add(hb); M2.hit.push(hb);
     const lb=labelSprite(e.short,id==='abc'?'일반·전기':id==='k'?'주방 식용유':'물',0.5); lb.position.set(e.x,1.05,3.5); R.add(lb); M2.rack[id]={model:m,label:lb}; }
   // 불 세 곳
-  M2.fires.elec=fireSrc(R,-2.2,0.05,-3.62,0.7); M2.fires.oil=fireSrc(R,3.6,0.96,-3.7,0.5); M2.fires.curtain=fireSrc(R,-4.75,0.2,1.6,1.4);
+  M2.fires.elec=fireSrc(R,-2.2,0.05,-3.62,0.7); M2.fires.oil=fireSrc(R,3.6,0.96,-3.7,0.5); M2.fires.curtain=fireSrc(R,-4.7,0.1,1.6,1.25);
   // 대피 때 천장에 차오르는 연기층
   M2.smoke=new THREE.Mesh(new THREE.PlaneGeometry(10,8),new THREE.MeshBasicMaterial({color:0x2a2a2e,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
   M2.smoke.rotation.x=Math.PI/2; M2.smoke.position.y=HC-0.05; fireScene.add(M2.smoke);
