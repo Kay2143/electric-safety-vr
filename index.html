@@ -1514,14 +1514,27 @@ const vig=new THREE.Mesh(new THREE.PlaneGeometry(2,2),vigMat); vig.position.z=-0
 let vigT=0, vigA=0, vigFlash=0;
 function updateVig(dt,vr){ vigFlash=Math.max(0,vigFlash-dt); const tgt=vr?Math.max(vigT,vigFlash>0?0.9:0):0;
   vigA+=(tgt-vigA)*Math.min(1,dt*(tgt>vigA?12:3.5)); vigMat.uniforms.uA.value=vigA; vig.visible=vigA>0.01; vigT=0; }
+// 걸을 수 없는 때(안내판이 떠 있음·출발 광장·탈것 이동 중) 스틱을 밀면 이유를 알려 준다
+let stickHintT=0;
+function stickHint(dt){ stickHintT=Math.max(0,stickHintT-dt); const ses=renderer.xr.getSession(); if(!ses||stickHintT>0||fader.on) return;
+  let m=0; for(const src of ses.inputSources){ const a=src.gamepad?.axes; if(a) m=Math.max(m,Math.abs(a[3]||0),src.handedness==='right'?0:Math.abs(a[2]||0)); }
+  if(m<0.6) return; let msg=null;
+  if(panel.visible) msg='안내판의 버튼을 트리거로 눌러 닫으면 걸을 수 있어요';
+  else if(world==='arrive') msg='출발 광장에서는 걷지 않아요. 안내판에서 골라요';
+  else if(world==='house'&&!started) msg='"모험 시작"을 누르면 걸을 수 있어요';
+  if(msg){ toast(msg); wristMsg=msg; wristMsgT=3; wristDirty=true; stickHintT=4; } }
 const SEAT_LIFT=0.45;   // 앉아서 할 때 눈높이를 올려 주는 양
 function walkVR(dt){
   const session=renderer.xr.getSession(); if(!session) return;
   let mvx=0,mvy=0, seatBtn=false;
-  for(const src of session.inputSources){ const gp=src.gamepad; if(!gp) continue; const ax=gp.axes; const x=ax.length>2?ax[2]:(ax[0]||0), y=ax.length>3?ax[3]:(ax[1]||0);
+  // 왼쪽 스틱: 걷기(앞뒤·옆) · 오른쪽 스틱: 좌우로 밀면 30도씩 돌기, 앞뒤로 밀면 걷기
+  // 퀘스트가 손 추적 같은 입력을 함께 넘겨도 0 값이 스틱 값을 덮어쓰지 않게, 가장 크게 민 값을 쓴다
+  const stick=ax=>{ let x=ax[2]||0, y=ax[3]||0; if(Math.hypot(ax[0]||0,ax[1]||0)>Math.hypot(x,y)){ x=ax[0]||0; y=ax[1]||0; } return [x,y]; };
+  for(const src of session.inputSources){ const gp=src.gamepad; if(!gp||!gp.axes) continue; const [x,y]=stick(gp.axes);
     if(gp.buttons[5]?.pressed) seatBtn=true;   // B 또는 Y 버튼: 앉기/서기
-    if(src.handedness==='right'){ if(Math.abs(x)>0.7&&snapReady){ rig.rotation.y-=Math.sign(x)*Math.PI/6; snapReady=false; vigFlash=0.22; } if(Math.abs(x)<0.3) snapReady=true; }
-    else { mvx=x; mvy=y; } }
+    if(src.handedness==='right'){ if(Math.abs(x)>0.7&&Math.abs(x)>Math.abs(y)&&snapReady){ rig.rotation.y-=Math.sign(x)*Math.PI/6; snapReady=false; vigFlash=0.22; } if(Math.abs(x)<0.3) snapReady=true;
+      if(Math.abs(y)>0.3&&Math.abs(y)>Math.abs(x)&&Math.abs(y)>Math.hypot(mvx,mvy)){ mvx=0; mvy=y; } }
+    else if(Math.hypot(x,y)>Math.hypot(mvx,mvy)){ mvx=x; mvy=y; } }
   if(seatBtn&&!seatBtnDown&&world==='fire'){ m2Crouch(!M2.crouch); }
   else if(seatBtn&&!seatBtnDown){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; }
   seatBtnDown=seatBtn;
@@ -2458,7 +2471,7 @@ function gameLoop(){
   const raw=clock.getDelta(), dt=Math.min(raw,0.05), t=clock.elapsedTime, vr=renderer.xr.isPresenting; frame++;
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real);
-  if(vr){ vrFrames++; pollTrigger(); } else vrFrames=0;
+  if(vr){ vrFrames++; pollTrigger(); stickHint(dt); } else vrFrames=0;
   updateVig(dt,vr);
   // 미션 2: 소방 훈련장
   if(world==='fire'){
