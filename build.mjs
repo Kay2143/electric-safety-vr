@@ -1,10 +1,10 @@
 // index.html(전기+소방 모두)에서 한 가지 체험만 하는 파일을 만든다.
-//   node build.mjs  →  elec.html(전기안전만), fire.html(소방안전만)
+//   node build.mjs  →  elec.html(체험 고르기: A 전기·B 소방), fire.html(소방안전만)
 // 게임을 고칠 때는 index.html만 고치고 이 스크립트를 다시 돌린다.
 import fs from 'fs';
 const src = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const OUT = {
-  elec: { file: 'elec.html', title: '전기안전 체험 VR' },
+  pick: { file: 'elec.html', title: '안전 체험 VR (A 전기 · B 소방)' },   // 전기안전 주소: 처음에 A 전기 / B 소방을 고른다
   fire: { file: 'fire.html', title: '소방안전 체험 VR' },
 };
 for (const [mode, o] of Object.entries(OUT)) {

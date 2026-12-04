@@ -126,7 +126,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // 체험 모드: 'all' 전기+소방 이어서 · 'elec' 전기안전만 · 'fire' 소방안전만 (elec.html·fire.html은 build.mjs가 VR_MODE를 넣어 만든다)
-const MODE=(m=>['elec','fire'].includes(m)?m:'all')(window.VR_MODE||new URLSearchParams(location.search).get('mode'));
+let MODE=(m=>['elec','fire','pick'].includes(m)?m:'all')(window.VR_MODE||new URLSearchParams(location.search).get('mode'));
+const PICK=MODE==='pick';   // 체험 고르기 판: 출발 광장에서 A 전기안전 · B 소방안전을 고른다
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window);
 const QUEST = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
 const LOW = TOUCH || QUEST;      // 휴대폰·태블릿·VR 헤드셋은 가볍게 그린다
@@ -1190,7 +1191,7 @@ function layout(ctx,draw){
       rr(ctx,X,y,W,h,18); ctx.fillStyle= state==='right'?'#143d29': state==='wrong'?'#4a1d18': hov?'#2a4659':'#1c3140'; ctx.fill();
       ctx.lineWidth=4; ctx.strokeStyle= state==='right'?'#38c97a': state==='wrong'?'#ff6b5a': hov?'#ffc928':'rgba(255,255,255,.12)'; ctx.stroke();
       ctx.fillStyle= state==='right'?'#38c97a': state==='wrong'?'#ff6b5a':'#ffc928'; ctx.beginPath(); ctx.arc(X+46,y+h/2,24,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle='#10202c'; ctx.font=`900 26px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(String(i+1),X+46,y+h/2+1); ctx.textAlign='left';
+      ctx.fillStyle='#10202c'; ctx.font=`900 26px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(typeof i==='string'?i:String(i+1),X+46,y+h/2+1); ctx.textAlign='left';
       ctx.font=`500 30px ${FONT}`; ctx.fillStyle='#f1f5f7'; ctx.textBaseline='top'; L.forEach((l,k)=>ctx.fillText(l,X+90,y+18+k*42)); ctx.globalAlpha=1; }
     if(key&&state!=='used') buttons.push({x:X,y,w:W,h,key}); y+=h; };
   const cta=(label,key,secondary)=>{ ctx.font=`700 32px ${FONT}`; const w=ctx.measureText(label).width+90, h=76, x=(CW-w)/2;
@@ -1243,14 +1244,23 @@ function layout(ctx,draw){
     text('꼭 기억할 세 가지',28,'700','#ffc928',40); gap(6);
     ['젖은 손으로 전기제품과 플러그를 만지지 않기','누전차단기가 자꾸 내려가면 억지로 올리지 말고 원인 찾기','감전 사고가 나면 맨손 대신 전원부터 끊고 119'].forEach(s=>{ text('· '+s,30,'500','#f1f5f7',46); });
     gap(30); if(stars===3){ text('만점 보너스! 보너스 게임을 하나 골라요.',28,'700','#ffc928',42); gap(10); cta('보너스 게임 고르기','bonus'); gap(14); }
-    if(MODE==='all'){ cta('다음 미션으로 출발','nextmission'); gap(14); cta('처음부터 다시 모험','restart',true); } else { cta('다시 모험하기','restart'); }
+    if(MODE==='all'){ cta('다음 미션으로 출발','nextmission'); gap(14); cta('처음부터 다시 모험','restart',true); } else { cta(PICK?'처음 화면으로 (체험 고르기)':'다시 모험하기','restart'); }
   } else if(ui.mode==='bonuspick'){
     text('만점 보너스',30,'400','#ffc928',40,DFONT); gap(6);
     text('어떤 게임을 할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
     text('둘 다 40초예요. 끝나면 이 화면으로 돌아와요.',30,'500','#c9d6df',44); gap(22);
-    option('전투기 조종 · 고리를 지나고 바위와 열기구를 피해요',0,'bonus_jet'); gap(14);
-    option('버블건 대작전 · 비눗방울과 물총으로 꼬마들을 맞혀요',1,'bonus_shoot'); gap(22);
+    option('비행기 · 전투기를 조종해 고리를 지나고 바위와 열기구를 피해요','A','bonus_jet'); gap(14);
+    option('버블건 · 비눗방울과 물총으로 꼬마들을 맞혀요','B','bonus_shoot'); gap(14);
+    if(renderer.xr.isPresenting){ text('컨트롤러의 A 또는 B 버튼을 눌러도 돼요.',26,'500','#9fb3c1',38); gap(8); } gap(8);
     cta('돌아가기','bonusback',true);
+  } else if(ui.mode==='modepick'){
+    text('안전 체험 VR',30,'400','#ffc928',40,DFONT); gap(6);
+    text('어떤 체험을 할까요?',56,'400','#f1f5f7',68,DFONT); gap(14);
+    text('체험을 마치고 별 3개를 받으면 보너스 게임도 할 수 있어요.',30,'500','#c9d6df',44); gap(22);
+    option('전기안전 체험 · 민준이네 집의 전기 위험을 찾아 고쳐요','A','pick_elec'); gap(14);
+    option('소방안전 체험 · 소화기로 불을 끄고 대피해요','B','pick_fire'); gap(14);
+    if(renderer.xr.isPresenting){ text('검지 버튼으로 누르거나, 컨트롤러의 A 또는 B 버튼을 눌러요.',26,'500','#9fb3c1',38); gap(6);
+      text('걷기: 왼쪽 스틱 · 방향 돌리기: 오른쪽 스틱',26,'500','#9fb3c1',38); }
   } else if(ui.mode==='depart'){
     const D=DEPART[MODE];
     text(D.kicker,30,'400','#ffc928',40,DFONT); gap(6);
@@ -1259,6 +1269,7 @@ function layout(ctx,draw){
     text('어떻게 갈까요?',36,'400','#ffc928',48,DFONT); gap(12);
     TRAVELS.forEach((tr,i)=>{ option(`${tr.name} · ${tr.desc}`,i,'tr_'+tr.id); gap(14); });
     if(renderer.xr.isPresenting){ gap(4); text('어지러우면 잠깐 눈을 감거나 아래를 봐도 괜찮아요.',26,'500','#9fb3c1',38); }
+    if(PICK){ gap(16); cta('체험 다시 고르기','modeback',true); }
   } else if(ui.mode==='travel'){
     text('다음 미션',30,'400','#ffc928',40,DFONT); gap(6);
     text('어떻게 이동할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
@@ -1283,7 +1294,7 @@ function layout(ctx,draw){
     text('소화기 사용 순서: 안전핀 뽑기 → 불 아래쪽 겨누기 → 손잡이 꽉 쥐기 → 빗자루로 쓸듯이',28,'500','#c9d6df',42); gap(26);
     if(st===3){ text('만점 보너스! 보너스 게임을 하나 골라요.',28,'700','#ffc928',42); gap(10); cta('보너스 게임 고르기','bonus'); gap(14); }
     if(MODE==='all'){ cta('미션 2 다시 하기','m2go'); gap(14); cta('도착 광장으로','m2back',true); gap(14); cta('처음부터 다시 모험','home',true); }
-    else { cta('바로 다시 하기','m2go'); gap(14); cta('처음부터 다시 모험','home',true); }
+    else { cta('바로 다시 하기','m2go'); gap(14); cta(PICK?'처음 화면으로 (체험 고르기)':'처음부터 다시 모험','home',true); }
   }
   return y+56;
 }
@@ -1410,6 +1421,8 @@ function onAction(key){
   else if(key==='bonus_jet') startBonus('jet');
   else if(key==='bonus_shoot') startBonus('shoot');
   else if(key==='bonusback') showPanel(bonusBack);
+  else if(key==='pick_elec'||key==='pick_fire'){ MODE=key==='pick_elec'?'elec':'fire'; showPanel('depart'); }
+  else if(key==='modeback') showPanel('modepick');
   else if(key.startsWith('tr_')) startTravel(key.slice(3));
 }
 // 보너스 체험(전투기 조종): 별 3개일 때만. bonus_jet.js를 불러와 같은 화면(VR 포함)에서 이어서 탄다
@@ -1468,7 +1481,7 @@ function collide(){
 let stepAcc=0, bobPhase=0;
 function surfaceAt(x,z){ const r=roomAt(x,z); if(r.id==='bath'||r.id==='kitchen') return 'tile'; if(r.id==='hall'&&z>3.35) return 'tile';
   if((x>-4.3&&x<-1.7&&z>-3.4&&z<-1.2)||Math.hypot(x+3,z-2.45)<0.85) return 'rug'; return 'wood'; }
-function moveBy(dx,dz){ const ox=player.x, oz=player.z; player.x+=dx; player.z+=dz; collide(); rig.position.x=player.x; rig.position.z=player.z;
+function moveBy(dx,dz){ const ox=player.x, oz=player.z; player.x+=dx; player.z+=dz; collide(); rig.position.x+=player.x-ox; rig.position.z+=player.z-oz;
   const moved=Math.hypot(player.x-ox,player.z-oz); stepAcc+=moved; bobPhase+=moved*5.4;
   if(stepAcc>0.62){ stepAcc=0; footstep(surfaceAt(player.x,player.z)); } }
 function applyView(){ rig.rotation.y=yaw; camera.rotation.set(pitch,0,0); }
@@ -1483,7 +1496,18 @@ function walkDesktop(dt){
   const eyeH=world==='fire'&&M2.crouch?0.85:EYE;   // 소방 훈련장에서 낮은 자세(C 키)
   camera.position.y+=(eyeH+Math.sin(bobPhase)*0.022*Math.min(1,l)-camera.position.y)*Math.min(1,dt*10);
 }
-let snapReady=true, seated=false, seatBtnDown=false;
+let snapReady=true, seated=false, seatBtnDown=false, vrFrames=0;
+const _hv=new THREE.Vector3();
+function syncHeadVR(){ if(vrFrames<3) return; renderer.xr.getCamera().getWorldPosition(_hv); if(!Number.isFinite(_hv.x)) return;
+  const hx=_hv.x, hz=_hv.z; player.x=hx; player.z=hz; collide(); rig.position.x+=player.x-hx; rig.position.z+=player.z-hz; }
+// 고르기 화면에서 컨트롤러 A(X)·B(Y) 버튼으로 바로 고르기
+const abDown=[false,false];
+function pollAB(){ const ses=renderer.xr.getSession(); if(!ses) return; let a=false,b=false;
+  for(const src of ses.inputSources){ const bt=src.gamepad?.buttons; if(!bt) continue; if(bt[4]?.pressed) a=true; if(bt[5]?.pressed) b=true; }
+  const pa=a&&!abDown[0], pb=b&&!abDown[1]; abDown[0]=a; abDown[1]=b;
+  if(!panel.visible||fader.on||!(pa||pb)) return;
+  if(ui.mode==='modepick') onAction(pa?'pick_elec':'pick_fire');
+  else if(ui.mode==='bonuspick') onAction(pa?'bonus_jet':'bonus_shoot'); }
 const SEAT_LIFT=0.45;   // 앉아서 할 때 눈높이를 올려 주는 양
 function walkVR(dt){
   const session=renderer.xr.getSession(); if(!session) return;
@@ -1497,17 +1521,19 @@ function walkVR(dt){
   seatBtnDown=seatBtn;
   if(Math.hypot(mvx,mvy)<0.15) return;
   renderer.xr.getCamera().getWorldDirection(_d); _d.y=0; _d.normalize();
-  const sp=1.4*dt; moveBy((_d.x*-mvy+(-_d.z)*mvx)*sp,(_d.z*-mvy+_d.x*mvx)*sp);
+  const sp=1.7*dt; moveBy((_d.x*-mvy+(-_d.z)*mvx)*sp,(_d.z*-mvy+_d.x*mvx)*sp);
 }
 
 // 선택(레이캐스트)
-const ray=new THREE.Raycaster();
+const ray=new THREE.Raycaster(), _sp=new THREE.Vector3();
 function pickRay(){
   if(panel.visible){ const h=ray.intersectObject(panel)[0]; return h?{type:'panel',hit:h}:null; }
   if(world==='fire'){ if(!M2.built) return null; const h=ray.intersectObjects(M2.hit)[0]; return h?{type:'ext',ext:h.object.userData.ext,hit:h}:null; }
   if(world!=='house') return null;
   if(failT>0) return null;
-  const h=ray.intersectObjects(hitboxes.filter(b=>b.userData.hz.sprite.visible))[0]; return h?{type:'hz',hz:h.object.userData.hz,hit:h}:null;
+  const h=ray.intersectObjects(hitboxes.filter(b=>b.userData.hz.sprite.visible))[0]; if(h) return {type:'hz',hz:h.object.userData.hz,hit:h};
+  let best=null, ba=0.14, bd=4; for(const hz of HAZARDS){ if(!hz.sprite.visible) continue; hz.sprite.getWorldPosition(_sp).sub(ray.ray.origin); const dist=_sp.length(), a=_sp.angleTo(ray.ray.direction); if(dist<7&&a<ba){ ba=a; best=hz; bd=dist; } }
+  return best?{type:'hz',hz:best,hit:{distance:bd}}:null;
 }
 function buttonAt(uv){ const x=uv.x*CW, y=(1-uv.y)*pcanvas.height; return buttons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h); }
 let hoverHz=null;
@@ -1523,7 +1549,7 @@ function activate(res,c=null){
   if(!res) return;
   if(res.type==='panel'){ const b=buttonAt(res.hit.uv); if(b) onAction(b.key); }
   else if(res.type==='ext'){ if(Math.hypot(player.x-res.ext.x,player.z-res.ext.z)<=2.6) m2Pick(res.ext.id,c); else toast('보관함 가까이 가서 골라요'); }
-  else if(res.type==='hz'&&started){ if(distTo(res.hz)<=3.0) openHazard(res.hz); else toast(`조금 더 가까이 가 보세요 · ${res.hz.where}`); }
+  else if(res.type==='hz'&&started){ if(distTo(res.hz)<=3.6) openHazard(res.hz); else toast(`조금 더 가까이 가 보세요 · ${res.hz.where}`); }
 }
 const ndc=new THREE.Vector2(); let drag=null;
 function castFromEvent(e){ const r=renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1); camera.updateMatrixWorld(); ray.setFromCamera(ndc,camera); return pickRay(); }
@@ -1550,7 +1576,8 @@ addEventListener('keydown',e=>{
   if(panel.visible){
     if(ui.mode==='question'&&/^(Digit|Numpad)[123]$/.test(e.code)) answer(+e.code.slice(-1)-1);
     else if(ui.mode==='depart'&&/^(Digit|Numpad)[123]$/.test(e.code)) onAction('tr_'+TRAVELS[+e.code.slice(-1)-1].id);
-    else if(ui.mode==='bonuspick'&&/^(Digit|Numpad)[12]$/.test(e.code)) onAction(e.code.endsWith('1')?'bonus_jet':'bonus_shoot');
+    else if(ui.mode==='bonuspick'&&/^((Digit|Numpad)[12]|Key[AB])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'bonus_jet':'bonus_shoot');
+    else if(ui.mode==='modepick'&&/^((Digit|Numpad)[12]|Key[AB])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'pick_elec':'pick_fire');
     else if(e.code==='Enter'||e.code==='Space'||e.code==='KeyE'){ if(ui.mode==='intro') onAction('start'); else if(ui.mode==='feedback') onAction('next'); else if(ui.mode==='end') onAction('restart'); else if(ui.mode==='fail') onAction('rewind'); else if(ui.mode==='story') onAction(STORY[ui.story].key); }
     else if(e.code==='Escape'&&ui.mode==='question') onAction('close');
   } else if(e.code==='KeyE'||e.code==='Space'||e.code==='Enter') interact();
@@ -1578,7 +1605,7 @@ for(let i=0;i<2;i++){
   c.addEventListener('selectend',()=>{ if(window.__bonusOn) return; if(world==='fire') m2Trigger(c,false); });
   // 쥐기 버튼: 손 가까이 잡을 것(소화기·안전핀·노즐·양동이)이 있으면 잡고, 없으면 바닥을 가리키고 떼어 순간이동 (멀미가 적은 이동)
   c.addEventListener('squeezestart',()=>{ if(window.__bonusOn) return; if(m2Grip(c,true)) return; if(started&&!panel.visible&&failT<=0) tele.from=c; });
-  c.addEventListener('squeezeend',()=>{ if(window.__bonusOn) return; m2Grip(c,false); if(tele.from===c){ if(tele.ok){ const ox=player.x, oz=player.z; player.x=tele.x; player.z=tele.z; collide(); rig.position.x=player.x; rig.position.z=player.z; if(Math.hypot(player.x-ox,player.z-oz)>0.2&&audioOn) whoosh(); } tele.from=null; tele.ok=false; teleRing.visible=false; } });
+  c.addEventListener('squeezeend',()=>{ if(window.__bonusOn) return; m2Grip(c,false); if(tele.from===c){ if(tele.ok){ const ox=player.x, oz=player.z; player.x=tele.x; player.z=tele.z; collide(); rig.position.x+=player.x-ox; rig.position.z+=player.z-oz; if(Math.hypot(player.x-ox,player.z-oz)>0.2&&audioOn) whoosh(); } tele.from=null; tele.ok=false; teleRing.visible=false; } });
   c.addEventListener('connected',e=>{ c.userData.hand=e.data.handedness; attachHands(); });
   c.addEventListener('disconnected',()=>{ c.userData.hand=null; });
   rig.add(c); controllers.push(c);
@@ -1692,6 +1719,7 @@ const TRAVELS=[
 // 한 가지 체험만 할 때(MODE elec·fire) 처음에 보여 주는 출발 광장 안내
 const DEPART={
   elec:{kicker:'전기안전 체험',title:'민준이네 집으로 출발!',body:'비 오는 밤, 민준이네 집에 전기가 나갔어요. 신나게 달려가서 반짝이와 함께 집 안의 전기 위험을 찾아 고쳐요.',sign:['전기안전 체험','집 안의 전기 위험을 찾아 고쳐요'],cap:'민준이네 집에 도착!'},
+  pick:{sign:['안전 체험 VR','A 전기안전 · B 소방안전']},
   fire:{kicker:'소방안전 체험',title:'소방 훈련장으로 출발!',body:'소방 대원이 되어 불의 종류에 맞는 소화기로 불을 끄고, 불이 커지면 낮은 자세로 대피해요.',sign:['소방안전 체험','소화기로 불을 끄고 대피해요'],cap:'소방 훈련장에 도착!'},
 };
 let world='house';                       // 'house' 집 · 'travel' 이동 중 · 'arrive' 도착
@@ -1900,7 +1928,7 @@ function enterPlaza(){ buildTravelWorlds(); stopTravelSnd(); if(world==='fire') 
   worlds.arrive.add(rig); rig.position.set(0,seatLift(),3.4); rig.rotation.set(0,0,0); yaw=0; pitch=-0.05; camera.fov=72; camera.far=2500; camera.position.y=renderer.xr.isPresenting?camera.position.y:EYE; camera.updateProjectionMatrix();
   document.body.classList.add('travel'); travelCap.textContent='출발 광장'; travelCap.hidden=false; wristDirty=true;
   if(audioOn) ambBus.gain.setTargetAtTime(0,actx.currentTime,.3); }
-function goPlaza(){ hidePanel(); fadeTo(1,0.5,0x000000,()=>{ enterPlaza(); fadeTo(0,0.6,undefined,()=>showPanel('depart')); }); }
+function goPlaza(){ hidePanel(); fadeTo(1,0.5,0x000000,()=>{ enterPlaza(); fadeTo(0,0.6,undefined,()=>showPanel(PICK?'modepick':'depart')); }); }
 function introArrive(){ const cap=DEPART[MODE].cap;
   if(MODE==='fire'){ m2Enter(0xffffff); setTimeout(()=>{ toast(cap); if(audioOn) fanfare(); },1200); return; }
   enterHouse(); toast(cap); fadeTo(0,0.9,undefined,()=>{ if(audioOn) fanfare(); showPanel('intro'); }); }
@@ -2414,10 +2442,11 @@ function gameLoop(){
   const raw=clock.getDelta(), dt=Math.min(raw,0.05), t=clock.elapsedTime, vr=renderer.xr.isPresenting; frame++;
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real);
+  if(vr){ vrFrames++; pollAB(); } else vrFrames=0;
   // 미션 2: 소방 훈련장
   if(world==='fire'){
     if(!vr){ if(!panel.visible&&!fader.on) walkDesktop(dt); applyView(); }
-    else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } if(!panel.visible) walkVR(dt); }
+    else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } syncHeadVR(); if(!panel.visible) walkVR(dt); }
     updateM2(dt,t,vr); updateCelebrate(CEL.fire,dt,t); viewCam().getWorldDirection(_f);
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
     if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
@@ -2447,7 +2476,7 @@ function gameLoop(){
     return;
   }
   if(!vr){ if(started&&!panel.visible) walkDesktop(dt); applyView(); }
-  else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } if(started&&!panel.visible) walkVR(dt); }
+  else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } syncHeadVR(); if(started&&!panel.visible) walkVR(dt); }
 
   // 전기와 날씨
   if(powerAnim>0){ powerAnim-=dt; const p=1-powerAnim/1.6;
@@ -2509,9 +2538,9 @@ renderer.setAnimationLoop(gameLoop);
 roomEl.textContent=curRoom.name; HAZARDS.forEach(h=>applySolvedVisual(h,false)); updateProgress();
 setupPost();
 Promise.race([Promise.all([document.fonts.load(`500 30px "Noto Sans KR"`),document.fonts.load(`700 30px "Noto Sans KR"`),document.fonts.load(`400 40px "Black Han Sans"`)]),new Promise(r=>setTimeout(r,2500))])
-  .finally(()=>{ if(MODE!=='all'){ enterPlaza(); showPanel('depart'); } else { applyView(); showPanel('intro'); } camera.updateMatrixWorld(); document.getElementById('loading').classList.add('done'); });
+  .finally(()=>{ if(MODE!=='all'){ enterPlaza(); showPanel(PICK?'modepick':'depart'); } else { applyView(); showPanel('intro'); } camera.updateMatrixWorld(); document.getElementById('loading').classList.add('done'); });
 // 점검용 손잡이 (화면에는 영향 없음)
-window.__vr={ mode:MODE, bonus:(k)=>startBonus(k), pick:()=>{ bonusBack=ui.mode; showPanel('bonuspick'); }, get bonusOn(){ return bonusOn; }, travelSim:(id,s0,dur)=>{ buildTravelWorlds(); TW.mode=id; const u=worlds[id].userData; TW.curve=u.curve; TW.len=u.len; TW.s=(s0||0)*u.len; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set(); TW.dur=dur||10.5; TW.intro=!!s0;
+window.__vr={ get mode(){ return MODE; }, get player(){ return {...player}; }, act:k=>onAction(k), bonus:(k)=>startBonus(k), pick:()=>{ bonusBack=ui.mode; showPanel('bonuspick'); }, get bonusOn(){ return bonusOn; }, travelSim:(id,s0,dur)=>{ buildTravelWorlds(); TW.mode=id; const u=worlds[id].userData; TW.curve=u.curve; TW.len=u.len; TW.s=(s0||0)*u.len; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set(); TW.dur=dur||10.5; TW.intro=!!s0;
     const a=audioOn, w0=world; audioOn=false; world='travel'; let n=0; while(!TW.ending&&n<6000){ updateTravel(1/60,n/60,false); n++; } fader.on=false; fader.cb=null; fadeSphere.material.opacity=0; fadeSphere.visible=false; audioOn=a; world=w0; return +(n/60).toFixed(2); }, get stage(){ return stage; }, get ui(){ return {mode:ui.mode,story:ui.story,hz:ui.hz&&ui.hz.id,chosen:ui.chosen}; }, get fixed(){ return {...fixed}; }, get solved(){ return {...solved}; },
   act:k=>onAction(k), answer:i=>answer(i), open:id=>openHazard(HZ(id)), correct:id=>HZ(id).answer, wrong:id=>[0,1,2].find(i=>i!==HZ(id).answer&&!(tried[id]||[]).includes(i)),
   goto:(x,z,y)=>{ player.x=x; player.z=z; rig.position.set(x,rig.position.y,z); if(y!==undefined){ yaw=y; } }, get panel(){ return panel.visible; }, get failT(){ return failT; }, stars:()=>starCount(), get world(){ return world; }, get fog(){ return fireScene.fog?fireScene.fog.far:null; }, get travelU(){ return TW.len?TW.s/TW.len:0; },
