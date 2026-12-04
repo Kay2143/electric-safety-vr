@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;padding:0}[hidden]{display:none!important}</style></head><body>
+<title>버블건 대작전</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700&display=swap">
+<style>
+/* 보너스 사격 게임만 따로 시험하는 페이지. 파스텔 놀이 무대: 분홍·보라·하늘색 */
+:root{ --bg:#fbe9f3; --ink:#3a2a4a; --muted:#6a5a7a; --pink:#ff8fc0; --purple:#a77bff; --card:#ffffff; --line:#efe6f7;
+  --display:"Black Han Sans","Noto Sans KR",system-ui,sans-serif; --body:"Noto Sans KR",system-ui,sans-serif; color-scheme:light; }
+html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font-family:var(--body)}
+#stage canvas{display:block;touch-action:none}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:linear-gradient(180deg,rgba(143,208,255,.55),rgba(255,214,231,.75))}
+.card{background:var(--card);border-radius:26px;padding:28px;max-width:540px;width:100%;box-sizing:border-box;display:grid;gap:14px;box-shadow:0 20px 60px rgba(90,50,130,.2)}
+.kicker{font:400 18px var(--display);color:var(--pink);letter-spacing:.06em}
+h1{margin:0;font:400 clamp(36px,7vw,54px)/1.05 var(--display);color:#5b3a7a;text-wrap:balance}
+p{margin:0;line-height:1.6;color:var(--muted);font-size:16px}
+.who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.who div{background:var(--line);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.45;min-width:0}
+.who b{display:block;font-size:16px;color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+button{font:700 17px var(--body);border:0;border-radius:999px;padding:13px 22px;cursor:pointer;background:var(--pink);color:#fff}
+button.alt{background:var(--purple)}
+button.ghost{background:var(--line);color:#5b3a7a}
+button:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
+small{color:var(--muted);font-size:13px;line-height:1.5}
+@media (max-width:420px){ .who{grid-template-columns:1fr} }
+</style>
+<div id="stage"></div>
+<div class="overlay" id="startUI">
+  <div class="card">
+    <div class="kicker">보너스 체험 · 40초</div>
+    <h1>버블건 대작전</h1>
+    <p>오른손엔 비눗방울 총, 왼손엔 물총! 무대에 나타난 꼬마들을 알맞은 총으로 맞혀 점수를 모아요.</p>
+    <div class="who">
+      <div><b>찌릿이 (전기)</b>비눗방울로 가두면 100점. 물총은 금지! −50점</div>
+      <div><b>불꽃이 (불씨)</b>물총으로 끄면 100점. 비눗방울은 터져요</div>
+      <div><b>먼지돌이</b>아무 총이나 50점</div>
+      <div><b>황금별</b>아무 총이나 300점</div>
+    </div>
+    <p>VR: 검지 버튼으로 쏘고, 쥐기 버튼으로 두 총을 바꿔 들어요. PC: 왼쪽 클릭 비눗방울, 오른쪽 클릭 물총.</p>
+    <div class="btns"><button id="goBtn" type="button">시작!</button><button id="vrBtn" class="alt" type="button" hidden>VR로 시작</button><button id="arBtn" class="ghost" type="button" hidden>내 공간에서(MR)</button></div>
+    <small id="msg">MR은 퀘스트 3·3S에서 주변 실제 공간에 캐릭터가 나타나요.</small>
+  </div>
+</div>
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { runShoot } from './bonus_shoot.js';
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,/OculusBrowser|Quest|Pico/i.test(navigator.userAgent)?1:2)); renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.xr.enabled=true; renderer.xr.setReferenceSpaceType('local-floor');
+document.getElementById('stage').appendChild(renderer.domElement);
+addEventListener('resize',()=>renderer.setSize(innerWidth,innerHeight));
+const startUI=document.getElementById('startUI'), msg=document.getElementById('msg');
+const back=()=>{ startUI.hidden=false; if(renderer.xr.isPresenting) renderer.xr.getSession().end(); };
+function go(ar=false){ startUI.hidden=true; runShoot({renderer,onExit:back,again:true,ar}); }
+document.getElementById('goBtn').addEventListener('click',()=>go(false));
+async function enter(mode){ try{ const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor']}); renderer.xr.setFoveation(1); await renderer.xr.setSession(s);
+  s.addEventListener('end',()=>{ startUI.hidden=false; }); go(mode==='immersive-ar'); }catch(e){ msg.textContent='VR을 시작하지 못했어요. 헤드셋 브라우저에서 열어 주세요.'; } }
+(async()=>{ try{ if(navigator.xr){ if(await navigator.xr.isSessionSupported('immersive-vr')) document.getElementById('vrBtn').hidden=false; if(await navigator.xr.isSessionSupported('immersive-ar')) document.getElementById('arBtn').hidden=false; } }catch(e){} })();
+document.getElementById('vrBtn').addEventListener('click',()=>enter('immersive-vr'));
+document.getElementById('arBtn').addEventListener('click',()=>enter('immersive-ar'));
+window.__go=go;
+</script>

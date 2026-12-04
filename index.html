@@ -1241,8 +1241,15 @@ function layout(ctx,draw){
     text(stars===3?'완벽해요! 민준이네 집이 한결 안전해졌어요.': stars===2?'잘했어요! 틀린 부분만 다시 기억해 두세요.':'괜찮아요. 한 번 더 해 보면 금방 익숙해져요.',30,'500','#c9d6df',44); gap(22);
     text('꼭 기억할 세 가지',28,'700','#ffc928',40); gap(6);
     ['젖은 손으로 전기제품과 플러그를 만지지 않기','누전차단기가 자꾸 내려가면 억지로 올리지 말고 원인 찾기','감전 사고가 나면 맨손 대신 전원부터 끊고 119'].forEach(s=>{ text('· '+s,30,'500','#f1f5f7',46); });
-    gap(30); if(stars===3){ text('만점 보너스! 전투기를 직접 조종해 볼까요?',28,'700','#ffc928',42); gap(10); cta('보너스: 전투기 조종하기','bonus'); gap(14); }
+    gap(30); if(stars===3){ text('만점 보너스! 보너스 게임을 하나 골라요.',28,'700','#ffc928',42); gap(10); cta('보너스 게임 고르기','bonus'); gap(14); }
     if(MODE==='all'){ cta('다음 미션으로 출발','nextmission'); gap(14); cta('처음부터 다시 모험','restart',true); } else { cta('다시 모험하기','restart'); }
+  } else if(ui.mode==='bonuspick'){
+    text('만점 보너스',30,'400','#ffc928',40,DFONT); gap(6);
+    text('어떤 게임을 할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
+    text('둘 다 40초예요. 끝나면 이 화면으로 돌아와요.',30,'500','#c9d6df',44); gap(22);
+    option('전투기 조종 · 고리를 지나고 바위와 열기구를 피해요',0,'bonus_jet'); gap(14);
+    option('버블건 대작전 · 비눗방울과 물총으로 꼬마들을 맞혀요',1,'bonus_shoot'); gap(22);
+    cta('돌아가기','bonusback',true);
   } else if(ui.mode==='depart'){
     const D=DEPART[MODE];
     text(D.kicker,30,'400','#ffc928',40,DFONT); gap(6);
@@ -1273,7 +1280,7 @@ function layout(ctx,draw){
     [['"불이야!" 알리고 119 신고',g.report],['전기 불에 ABC 분말 소화기',g.elec],['식용유 불에 K급 소화기',g.oil],['종이 불은 물 양동이로',g.paper],['불이 커지면 소화보다 대피',g.evac],['낮은 자세로 연기 피하기',g.smoke]]
       .forEach(([s,ok])=>text((ok?'✓ ':'△ ')+s,30,'700',ok?'#38c97a':'#ffb3a8',44)); gap(14);
     text('소화기 사용 순서: 안전핀 뽑기 → 불 아래쪽 겨누기 → 손잡이 꽉 쥐기 → 빗자루로 쓸듯이',28,'500','#c9d6df',42); gap(26);
-    if(st===3){ text('만점 보너스! 전투기를 직접 조종해 볼까요?',28,'700','#ffc928',42); gap(10); cta('보너스: 전투기 조종하기','bonus'); gap(14); }
+    if(st===3){ text('만점 보너스! 보너스 게임을 하나 골라요.',28,'700','#ffc928',42); gap(10); cta('보너스 게임 고르기','bonus'); gap(14); }
     if(MODE==='all'){ cta('미션 2 다시 하기','m2go'); gap(14); cta('도착 광장으로','m2back',true); gap(14); cta('처음부터 다시 모험','home',true); }
     else { cta('바로 다시 하기','m2go'); gap(14); cta('처음부터 다시 모험','home',true); }
   }
@@ -1398,17 +1405,20 @@ function onAction(key){
   else if(key==='restart'){ if(MODE!=='all') goPlaza(); else if(world!=='house') returnHome(); else { resetGame(); showPanel('intro'); } }
   else if(key==='home'){ if(MODE!=='all') goPlaza(); else returnHome(); }
   else if(key==='nextmission') showPanel('travel');
-  else if(key==='bonus') startBonus();
+  else if(key==='bonus'){ bonusBack=ui.mode; showPanel('bonuspick'); }
+  else if(key==='bonus_jet') startBonus('jet');
+  else if(key==='bonus_shoot') startBonus('shoot');
+  else if(key==='bonusback') showPanel(bonusBack);
   else if(key.startsWith('tr_')) startTravel(key.slice(3));
 }
 // 보너스 체험(전투기 조종): 별 3개일 때만. bonus_jet.js를 불러와 같은 화면(VR 포함)에서 이어서 탄다
-let bonusOn=false;
-function startBonus(){ if(bonusOn||fader.on) return; const back=ui.mode; bonusOn=true; window.__bonusOn=true; hidePanel();
+let bonusOn=false, bonusBack='end';
+function startBonus(kind='jet'){ if(bonusOn||fader.on) return; const back=bonusBack; bonusOn=true; window.__bonusOn=true; hidePanel();
   fadeTo(1,0.5,0x000000,async()=>{
-    let mod=null; try{ mod=await import('./bonus_jet.js'); }catch(e){ console.warn(e); }
+    let mod=null; try{ mod=await import(kind==='shoot'?'./bonus_shoot.js':'./bonus_jet.js'); }catch(e){ console.warn(e); }
     if(!mod){ bonusOn=false; window.__bonusOn=false; fadeTo(0,0.4); showPanel(back); toast('보너스 체험을 불러오지 못했어요'); return; }
     listener.setMasterVolume(0); renderer.setAnimationLoop(null);
-    mod.runJet({renderer,onExit:()=>{ bonusOn=false; window.__bonusOn=false; listener.setMasterVolume(muted?0:1); clock.getDelta(); renderer.setAnimationLoop(gameLoop); fadeTo(0,0.6); showPanel(back); }});
+    (kind==='shoot'?mod.runShoot:mod.runJet)({renderer,onExit:()=>{ bonusOn=false; window.__bonusOn=false; listener.setMasterVolume(muted?0:1); clock.getDelta(); renderer.setAnimationLoop(gameLoop); fadeTo(0,0.6); showPanel(back); }});
   }); }
 function openHazard(hz){ if(audioOn) whoosh();
   if(stage===3&&hz.id==='breaker'){ showStory('restore'); return; }
@@ -1539,6 +1549,7 @@ addEventListener('keydown',e=>{
   if(panel.visible){
     if(ui.mode==='question'&&/^(Digit|Numpad)[123]$/.test(e.code)) answer(+e.code.slice(-1)-1);
     else if(ui.mode==='depart'&&/^(Digit|Numpad)[123]$/.test(e.code)) onAction('tr_'+TRAVELS[+e.code.slice(-1)-1].id);
+    else if(ui.mode==='bonuspick'&&/^(Digit|Numpad)[12]$/.test(e.code)) onAction(e.code.endsWith('1')?'bonus_jet':'bonus_shoot');
     else if(e.code==='Enter'||e.code==='Space'||e.code==='KeyE'){ if(ui.mode==='intro') onAction('start'); else if(ui.mode==='feedback') onAction('next'); else if(ui.mode==='end') onAction('restart'); else if(ui.mode==='fail') onAction('rewind'); else if(ui.mode==='story') onAction(STORY[ui.story].key); }
     else if(e.code==='Escape'&&ui.mode==='question') onAction('close');
   } else if(e.code==='KeyE'||e.code==='Space'||e.code==='Enter') interact();
@@ -2499,7 +2510,7 @@ setupPost();
 Promise.race([Promise.all([document.fonts.load(`500 30px "Noto Sans KR"`),document.fonts.load(`700 30px "Noto Sans KR"`),document.fonts.load(`400 40px "Black Han Sans"`)]),new Promise(r=>setTimeout(r,2500))])
   .finally(()=>{ if(MODE!=='all'){ enterPlaza(); showPanel('depart'); } else { applyView(); showPanel('intro'); } camera.updateMatrixWorld(); document.getElementById('loading').classList.add('done'); });
 // 점검용 손잡이 (화면에는 영향 없음)
-window.__vr={ mode:MODE, bonus:()=>startBonus(), get bonusOn(){ return bonusOn; }, travelSim:(id,s0,dur)=>{ buildTravelWorlds(); TW.mode=id; const u=worlds[id].userData; TW.curve=u.curve; TW.len=u.len; TW.s=(s0||0)*u.len; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set(); TW.dur=dur||10.5; TW.intro=!!s0;
+window.__vr={ mode:MODE, bonus:(k)=>startBonus(k), pick:()=>{ bonusBack=ui.mode; showPanel('bonuspick'); }, get bonusOn(){ return bonusOn; }, travelSim:(id,s0,dur)=>{ buildTravelWorlds(); TW.mode=id; const u=worlds[id].userData; TW.curve=u.curve; TW.len=u.len; TW.s=(s0||0)*u.len; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set(); TW.dur=dur||10.5; TW.intro=!!s0;
     const a=audioOn, w0=world; audioOn=false; world='travel'; let n=0; while(!TW.ending&&n<6000){ updateTravel(1/60,n/60,false); n++; } fader.on=false; fader.cb=null; fadeSphere.material.opacity=0; fadeSphere.visible=false; audioOn=a; world=w0; return +(n/60).toFixed(2); }, get stage(){ return stage; }, get ui(){ return {mode:ui.mode,story:ui.story,hz:ui.hz&&ui.hz.id,chosen:ui.chosen}; }, get fixed(){ return {...fixed}; }, get solved(){ return {...solved}; },
   act:k=>onAction(k), answer:i=>answer(i), open:id=>openHazard(HZ(id)), correct:id=>HZ(id).answer, wrong:id=>[0,1,2].find(i=>i!==HZ(id).answer&&!(tried[id]||[]).includes(i)),
   goto:(x,z,y)=>{ player.x=x; player.z=z; rig.position.set(x,rig.position.y,z); if(y!==undefined){ yaw=y; } }, get panel(){ return panel.visible; }, get failT(){ return failT; }, stars:()=>starCount(), get world(){ return world; }, get fog(){ return fireScene.fog?fireScene.fog.far:null; }, get travelU(){ return TW.len?TW.s/TW.len:0; },
