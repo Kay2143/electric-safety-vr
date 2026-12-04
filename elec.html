@@ -1507,20 +1507,29 @@ function pollTrigger(){ const ses=renderer.xr.getSession(); if(!ses) return; let
     if(!rise||!panel.visible||window.__bonusOn||performance.now()-lastPanelAct<350) continue;
     const c=controllers.find(k=>k.userData.hand&&k.userData.hand===src.handedness)||controllers[i]; if(!c) continue;
     castFromController(c); const r=pickRay(); if(r&&r.type==='panel'&&buttonAt(r.hit.uv)){ lastPanelAct=performance.now(); activate(r,c); } } }
+// 멀미 줄이기: 움직이는 동안 시야 가장자리를 부드럽게 어둡게 한다 (눈 가운데만 보이게). VR에서만
+const vigMat=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false,uniforms:{uA:{value:0}},
+  vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader:'uniform float uA; varying vec2 vUv; void main(){ float d=length(vUv-.5)*2.; gl_FragColor=vec4(0.,0.,0.,smoothstep(.12,.38,d)*uA); }'});
+const vig=new THREE.Mesh(new THREE.PlaneGeometry(2,2),vigMat); vig.position.z=-0.3; vig.renderOrder=9999; vig.frustumCulled=false; vig.visible=false; camera.add(vig);
+let vigT=0, vigA=0, vigFlash=0;
+function updateVig(dt,vr){ vigFlash=Math.max(0,vigFlash-dt); const tgt=vr?Math.max(vigT,vigFlash>0?0.9:0):0;
+  vigA+=(tgt-vigA)*Math.min(1,dt*(tgt>vigA?12:3.5)); vigMat.uniforms.uA.value=vigA; vig.visible=vigA>0.01; vigT=0; }
 const SEAT_LIFT=0.45;   // 앉아서 할 때 눈높이를 올려 주는 양
 function walkVR(dt){
   const session=renderer.xr.getSession(); if(!session) return;
   let mvx=0,mvy=0, seatBtn=false;
   for(const src of session.inputSources){ const gp=src.gamepad; if(!gp) continue; const ax=gp.axes; const x=ax.length>2?ax[2]:(ax[0]||0), y=ax.length>3?ax[3]:(ax[1]||0);
     if(gp.buttons[5]?.pressed) seatBtn=true;   // B 또는 Y 버튼: 앉기/서기
-    if(src.handedness==='right'){ if(Math.abs(x)>0.7&&snapReady){ rig.rotation.y-=Math.sign(x)*Math.PI/6; snapReady=false; } if(Math.abs(x)<0.3) snapReady=true; }
+    if(src.handedness==='right'){ if(Math.abs(x)>0.7&&snapReady){ rig.rotation.y-=Math.sign(x)*Math.PI/6; snapReady=false; vigFlash=0.22; } if(Math.abs(x)<0.3) snapReady=true; }
     else { mvx=x; mvy=y; } }
   if(seatBtn&&!seatBtnDown&&world==='fire'){ m2Crouch(!M2.crouch); }
   else if(seatBtn&&!seatBtnDown){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; }
   seatBtnDown=seatBtn;
   if(Math.hypot(mvx,mvy)<0.15) return;
   camera.getWorldDirection(_d); _d.y=0; _d.normalize();
-  const sp=1.7*dt; moveBy((_d.x*-mvy+(-_d.z)*mvx)*sp,(_d.z*-mvy+_d.x*mvx)*sp);
+  vigT=Math.max(vigT,0.85*Math.min(1,Math.hypot(mvx,mvy)));
+  const sp=1.4*dt; moveBy((_d.x*-mvy+(-_d.z)*mvx)*sp,(_d.z*-mvy+_d.x*mvx)*sp);
 }
 
 // 선택(레이캐스트)
@@ -2046,7 +2055,7 @@ function updateFireSrc(f,dt,t){
   f.g.visible=true; f.boost=Math.max(0,f.boost-dt*0.7); const k=Math.min(1.6,f.hp+f.boost), S=f.size;
   f.sets.forEach((fs,i)=>poseFlameSet(fs,t+i*3.1,S*(i===0?1:S>1?0.95:0.75),k*fs.k,i===0?1:0));
   f.light.intensity=(1.6+Math.random()*1.0)*k*Math.max(0.6,S);
-  f.idle+=dt; if(f.idle>2.5&&f.hp>0&&f.hp<1) f.hp=Math.min(1,f.hp+0.05*dt);   // 그냥 두면 다시 커진다
+  f.idle+=dt; if(f.idle>2.5&&f.hp>0&&f.hp<1&&f!==M2.fires.paper) f.hp=Math.min(1,f.hp+0.05*dt);   // 그냥 두면 다시 커진다 (물을 맞은 종이 불은 다시 커지지 않는다)
 }
 // 분사 입자
 const SPN=700, spr={pos:new Float32Array(SPN*3), vel:new Float32Array(SPN*3), life:new Float32Array(SPN), next:0, grav:0, drag:2};
@@ -2254,6 +2263,9 @@ function m2WaterHit(target,o,d,sp){ const kind=m2FireNow();
   const p=o.clone(), v=d.clone().multiplyScalar(sp), aim=target.base.clone(); aim.y+=0.15; let best=99;
   for(let i=0;i<90;i++){ v.y-=9.8*0.02; p.addScaledVector(v,0.02); best=Math.min(best,p.distanceTo(aim)); if(p.y<0) break; }
   const r=target.size*0.8+0.3;
+  // 종이 불은 물이 잘 듣는다: 불 쪽(좌우 40도 안, 4m 안)으로 끼얹으면 넉넉히 맞은 것으로 본다
+  if(kind==='paper'){ _ad.copy(target.base).sub(o); const dist=Math.hypot(_ad.x,_ad.z), ang=Math.abs(Math.atan2(_ad.x*d.z-_ad.z*d.x,_ad.x*d.x+_ad.z*d.z));
+    if(best<=r+1.0||(dist<4&&ang<0.7)){ target.idle=0; target.hp=0; target.lit=false; m2FireOut(kind); return; } }
   if(best>r+0.5){ toast('빗나갔어요! 불 가까이(2m 안) 가서 불 쪽으로 힘껏 끼얹어요. 보관함에서 다시 채워요'); return; }
   if(kind==='elec') return m2Fail(...FAIL_WATER_ELEC);
   if(kind==='oil') return m2Fail(...FAIL_WATER_OIL);
@@ -2448,6 +2460,7 @@ function gameLoop(){
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real);
   if(vr){ vrFrames++; pollTrigger(); } else vrFrames=0;
+  updateVig(dt,vr);
   // 미션 2: 소방 훈련장
   if(world==='fire'){
     if(!vr){ if(!panel.visible&&!fader.on) walkDesktop(dt); applyView(); }
@@ -2466,7 +2479,7 @@ function gameLoop(){
   }
   // 다음 미션으로 이동 중이거나 도착 광장에 있을 때는 집 장면 대신 이동 장면을 그린다
   if(world!=='house'){
-    updateTravel(dt,t,vr);
+    updateTravel(dt,t,vr); if(vr&&world==='travel') vigT=Math.max(vigT,0.6);
     if(!vr&&world==='arrive') applyView();
     if(vr) vrPanelCheck();
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
