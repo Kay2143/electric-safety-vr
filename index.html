@@ -1250,7 +1250,7 @@ function layout(ctx,draw){
     text('둘 다 40초예요. 끝나면 이 화면으로 돌아와요.',30,'500','#c9d6df',44); gap(22);
     option('비행기 · 전투기를 조종해 고리를 지나고 바위와 열기구를 피해요','A','bonus_jet'); gap(14);
     option('버블건 · 비눗방울과 물총으로 꼬마들을 맞혀요','B','bonus_shoot'); gap(14);
-    if(renderer.xr.isPresenting){ text('컨트롤러의 A 또는 B 버튼을 눌러도 돼요.',26,'500','#9fb3c1',38); gap(8); } gap(8);
+    if(renderer.xr.isPresenting){ text('레이저로 가리키고 검지 버튼(트리거)을 당겨 골라요.',26,'500','#9fb3c1',38); gap(8); } gap(8);
     cta('돌아가기','bonusback',true);
   } else if(ui.mode==='modepick'){
     text('안전 체험 VR',30,'400','#ffc928',40,DFONT); gap(6);
@@ -1258,7 +1258,7 @@ function layout(ctx,draw){
     text('체험을 마치고 별 3개를 받으면 보너스 게임도 할 수 있어요.',30,'500','#c9d6df',44); gap(22);
     option('전기안전 체험 · 민준이네 집의 전기 위험을 찾아 고쳐요','A','pick_elec'); gap(14);
     option('소방안전 체험 · 소화기로 불을 끄고 대피해요','B','pick_fire'); gap(14);
-    if(renderer.xr.isPresenting){ text('검지 버튼으로 누르거나, 컨트롤러의 A 또는 B 버튼을 눌러요.',26,'500','#9fb3c1',38); gap(6);
+    if(renderer.xr.isPresenting){ text('레이저로 가리키고 검지 버튼(트리거)을 당겨 골라요.',26,'500','#9fb3c1',38); gap(6);
       text('걷기: 왼쪽 스틱 · 방향 돌리기: 오른쪽 스틱',26,'500','#9fb3c1',38); }
   } else if(ui.mode==='depart'){
     const D=DEPART[MODE];
@@ -1309,7 +1309,7 @@ function renderPanel(){
   panel.scale.set(PW,PW*h/CW,1);
 }
 const _p=new THREE.Vector3(), _d=new THREE.Vector3();
-function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
+function viewCam(){ return camera; }   // VR에서도 three가 매 프레임 헤드셋 자세를 이 카메라에 넣어 준다(rig·광장 위치까지 맞게)
 function placePanel(){
   if(!renderer.xr.isPresenting&&world!=='travel'){ pitch=0; applyView(); }
   let root=rig; while(root.parent) root=root.parent; root.updateMatrixWorld(true);
@@ -1497,16 +1497,15 @@ function walkDesktop(dt){
 }
 let snapReady=true, seated=false, seatBtnDown=false, vrFrames=0;
 const _hv=new THREE.Vector3();
-function syncHeadVR(){ if(vrFrames<3) return; renderer.xr.getCamera().getWorldPosition(_hv); if(!Number.isFinite(_hv.x)) return;
+function syncHeadVR(){ if(vrFrames<3) return; camera.getWorldPosition(_hv); if(!Number.isFinite(_hv.x)) return;
   const hx=_hv.x, hz=_hv.z; player.x=hx; player.z=hz; collide(); rig.position.x+=player.x-hx; rig.position.z+=player.z-hz; }
-// 고르기 화면에서 컨트롤러 A(X)·B(Y) 버튼으로 바로 고르기
-const abDown=[false,false];
-function pollAB(){ const ses=renderer.xr.getSession(); if(!ses) return; let a=false,b=false;
-  for(const src of ses.inputSources){ const bt=src.gamepad?.buttons; if(!bt) continue; if(bt[4]?.pressed) a=true; if(bt[5]?.pressed) b=true; }
-  const pa=a&&!abDown[0], pb=b&&!abDown[1]; abDown[0]=a; abDown[1]=b;
-  if(!panel.visible||fader.on||!(pa||pb)) return;
-  if(ui.mode==='modepick') onAction(pa?'pick_elec':'pick_fire');
-  else if(ui.mode==='bonuspick') onAction(pa?'bonus_jet':'bonus_shoot'); }
+// 안내판이 떠 있을 때 트리거 보조: 브라우저가 select 이벤트를 놓쳐도, 트리거를 당긴 손의 레이저로 버튼을 누른다
+const trigDown=new WeakMap(); let lastPanelAct=-1e9;
+function pollTrigger(){ const ses=renderer.xr.getSession(); if(!ses) return; let i=-1;
+  for(const src of ses.inputSources){ i++; const p=!!src.gamepad?.buttons?.[0]?.pressed, rise=p&&!trigDown.get(src); trigDown.set(src,p);
+    if(!rise||!panel.visible||window.__bonusOn||performance.now()-lastPanelAct<350) continue;
+    const c=controllers.find(k=>k.userData.hand&&k.userData.hand===src.handedness)||controllers[i]; if(!c) continue;
+    castFromController(c); const r=pickRay(); if(r&&r.type==='panel'&&buttonAt(r.hit.uv)){ lastPanelAct=performance.now(); activate(r,c); } } }
 const SEAT_LIFT=0.45;   // 앉아서 할 때 눈높이를 올려 주는 양
 function walkVR(dt){
   const session=renderer.xr.getSession(); if(!session) return;
@@ -1519,7 +1518,7 @@ function walkVR(dt){
   else if(seatBtn&&!seatBtnDown){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; }
   seatBtnDown=seatBtn;
   if(Math.hypot(mvx,mvy)<0.15) return;
-  renderer.xr.getCamera().getWorldDirection(_d); _d.y=0; _d.normalize();
+  camera.getWorldDirection(_d); _d.y=0; _d.normalize();
   const sp=1.7*dt; moveBy((_d.x*-mvy+(-_d.z)*mvx)*sp,(_d.z*-mvy+_d.x*mvx)*sp);
 }
 
@@ -1598,7 +1597,8 @@ for(let i=0;i<2;i++){
   const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xffc928,toneMapped:false}));
   line.scale.z=4; c.add(line); c.userData.line=line;
   const dot=new THREE.Mesh(new THREE.SphereGeometry(0.012,12,8),new THREE.MeshBasicMaterial({color:0xffc928,toneMapped:false})); dot.position.z=-4; c.add(dot); c.userData.dot=dot;
-  c.addEventListener('selectstart',()=>{ if(window.__bonusOn) return; startAudio(); castFromController(c); let r=pickRay();
+  c.addEventListener('selectstart',()=>{ if(window.__bonusOn) return; try{ startAudio(); }catch(e){} castFromController(c); let r=pickRay();
+    if(r&&r.type==='panel'){ if(performance.now()-lastPanelAct<350) return; lastPanelAct=performance.now(); }
     if(r&&r.type==='ext'&&M2.held) r=null;   // 소화기를 든 채로는 검지 버튼이 '손잡이 쥐기'
     if(r) activate(r,c); else if(world==='fire') m2Trigger(c,true); else interact(); });
   c.addEventListener('selectend',()=>{ if(window.__bonusOn) return; if(world==='fire') m2Trigger(c,false); });
@@ -1653,7 +1653,7 @@ let needPlace=false;
 const _pv=new THREE.Vector3(), _hv2=new THREE.Vector3();
 function vrPanelCheck(){ if(vrFrames<4) return;
   if(needPlace){ needPlace=false; if(panel.visible) placePanel(); return; }
-  if(panel.visible&&frame%15===0){ renderer.xr.getCamera().getWorldPosition(_hv2); panel.getWorldPosition(_pv); if(_hv2.distanceTo(_pv)>3) placePanel(); } }
+  if(panel.visible&&frame%15===0){ camera.getWorldPosition(_hv2); panel.getWorldPosition(_pv); if(_hv2.distanceTo(_pv)>3) placePanel(); } }
 (async()=>{ try{ if(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')) vrBtn.hidden=false; }catch(e){} })();
 vrBtn.addEventListener('click',async()=>{
   startAudio();
@@ -2446,7 +2446,7 @@ function gameLoop(){
   const raw=clock.getDelta(), dt=Math.min(raw,0.05), t=clock.elapsedTime, vr=renderer.xr.isPresenting; frame++;
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real);
-  if(vr){ vrFrames++; pollAB(); } else vrFrames=0;
+  if(vr){ vrFrames++; pollTrigger(); } else vrFrames=0;
   // 미션 2: 소방 훈련장
   if(world==='fire'){
     if(!vr){ if(!panel.visible&&!fader.on) walkDesktop(dt); applyView(); }
@@ -2544,7 +2544,7 @@ setupPost();
 Promise.race([Promise.all([document.fonts.load(`500 30px "Noto Sans KR"`),document.fonts.load(`700 30px "Noto Sans KR"`),document.fonts.load(`400 40px "Black Han Sans"`)]),new Promise(r=>setTimeout(r,2500))])
   .finally(()=>{ if(MODE!=='all'){ enterPlaza(); showPanel(PICK?'modepick':'depart'); } else { applyView(); showPanel('intro'); } camera.updateMatrixWorld(); document.getElementById('loading').classList.add('done'); });
 // 점검용 손잡이 (화면에는 영향 없음)
-window.__vr={ get mode(){ return MODE; }, get player(){ return {...player}; }, act:k=>onAction(k), bonus:(k)=>startBonus(k), pick:()=>{ bonusBack=ui.mode; showPanel('bonuspick'); }, get bonusOn(){ return bonusOn; }, travelSim:(id,s0,dur)=>{ buildTravelWorlds(); TW.mode=id; const u=worlds[id].userData; TW.curve=u.curve; TW.len=u.len; TW.s=(s0||0)*u.len; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set(); TW.dur=dur||10.5; TW.intro=!!s0;
+window.__vr={ get mode(){ return MODE; }, get hands(){ return controllers.map(c=>c.userData.hand); }, get player(){ return {...player}; }, act:k=>onAction(k), bonus:(k)=>startBonus(k), pick:()=>{ bonusBack=ui.mode; showPanel('bonuspick'); }, get bonusOn(){ return bonusOn; }, travelSim:(id,s0,dur)=>{ buildTravelWorlds(); TW.mode=id; const u=worlds[id].userData; TW.curve=u.curve; TW.len=u.len; TW.s=(s0||0)*u.len; TW.t=0; TW.v=id==='coaster'?6:8; TW.roll=0; TW.ending=false; TW.clack=0; TW.passed=new Set(); TW.dur=dur||10.5; TW.intro=!!s0;
     const a=audioOn, w0=world; audioOn=false; world='travel'; let n=0; while(!TW.ending&&n<6000){ updateTravel(1/60,n/60,false); n++; } fader.on=false; fader.cb=null; fadeSphere.material.opacity=0; fadeSphere.visible=false; audioOn=a; world=w0; return +(n/60).toFixed(2); }, get stage(){ return stage; }, get ui(){ return {mode:ui.mode,story:ui.story,hz:ui.hz&&ui.hz.id,chosen:ui.chosen}; }, get fixed(){ return {...fixed}; }, get solved(){ return {...solved}; },
   act:k=>onAction(k), answer:i=>answer(i), open:id=>openHazard(HZ(id)), correct:id=>HZ(id).answer, wrong:id=>[0,1,2].find(i=>i!==HZ(id).answer&&!(tried[id]||[]).includes(i)),
   goto:(x,z,y)=>{ player.x=x; player.z=z; rig.position.set(x,rig.position.y,z); if(y!==undefined){ yaw=y; } }, get panel(){ return panel.visible; }, get failT(){ return failT; }, stars:()=>starCount(), get world(){ return world; }, get fog(){ return fireScene.fog?fireScene.fog.far:null; }, get travelU(){ return TW.len?TW.s/TW.len:0; },
