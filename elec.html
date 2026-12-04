@@ -1650,6 +1650,11 @@ function attachHands(){ if(!renderer.xr.isPresenting) return;
 function detachHands(){ camera.add(torch); torch.position.set(0.12,-0.12,0); camera.add(torch.target); torch.target.position.set(0.05,-0.15,-3); if(wrist.parent) wrist.parent.remove(wrist); wrist.visible=false; }
 const vrBtn=document.getElementById('vrBtn');
 let needPlace=false;
+// VR에 들어간 직후 몇 프레임은 헤드셋 위치가 아직 없어서 안내판이 엉뚱한 곳(발밑 먼 곳)에 놓인다. 위치가 잡힌 뒤에 놓고, 3m 넘게 떨어져 있으면 다시 앞으로 가져온다
+const _pv=new THREE.Vector3(), _hv2=new THREE.Vector3();
+function vrPanelCheck(){ if(vrFrames<4) return;
+  if(needPlace){ needPlace=false; if(panel.visible) placePanel(); return; }
+  if(panel.visible&&frame%15===0){ renderer.xr.getCamera().getWorldPosition(_hv2); panel.getWorldPosition(_pv); if(_hv2.distanceTo(_pv)>3) placePanel(); } }
 (async()=>{ try{ if(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')) vrBtn.hidden=false; }catch(e){} })();
 vrBtn.addEventListener('click',async()=>{
   startAudio();
@@ -2446,7 +2451,7 @@ function gameLoop(){
   // 미션 2: 소방 훈련장
   if(world==='fire'){
     if(!vr){ if(!panel.visible&&!fader.on) walkDesktop(dt); applyView(); }
-    else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } syncHeadVR(); if(!panel.visible) walkVR(dt); }
+    else { vrPanelCheck(); syncHeadVR(); if(!panel.visible) walkVR(dt); }
     updateM2(dt,t,vr); updateCelebrate(CEL.fire,dt,t); viewCam().getWorldDirection(_f);
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
     if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
@@ -2463,7 +2468,7 @@ function gameLoop(){
   if(world!=='house'){
     updateTravel(dt,t,vr);
     if(!vr&&world==='arrive') applyView();
-    if(vr&&needPlace){ needPlace=false; if(panel.visible) placePanel(); }
+    if(vr) vrPanelCheck();
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
     if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
     if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(world==='arrive'?(MODE==='all'?'다음 미션 장소':'출발 광장'):travelCap.textContent,null); }
@@ -2476,7 +2481,7 @@ function gameLoop(){
     return;
   }
   if(!vr){ if(started&&!panel.visible) walkDesktop(dt); applyView(); }
-  else { if(needPlace){ needPlace=false; if(panel.visible) placePanel(); } syncHeadVR(); if(started&&!panel.visible) walkVR(dt); }
+  else { vrPanelCheck(); syncHeadVR(); if(started&&!panel.visible) walkVR(dt); }
 
   // 전기와 날씨
   if(powerAnim>0){ powerAnim-=dt; const p=1-powerAnim/1.6;
