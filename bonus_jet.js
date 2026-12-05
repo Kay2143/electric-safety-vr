@@ -306,7 +306,7 @@ export async function runJet({renderer,onExit,again=false}){
     [EV.top,'편대장','하늘이 발밑에! 반 바퀴 굴러서 바로 서!'],[EV.top+1.6,'2번기','열기구다! 사이로 빠져나가!'],[EV.sea+0.5,'편대장','바다로 내려간다! 항공모함까지 가자!']];
 
   // 입력
-  const keys={}; const kd=e=>{ keys[e.code]=true; if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault(); }, ku=e=>{ keys[e.code]=false; };
+  const keys={}; const kd=e=>{ keys[e.code]=true; if(e.code==='Escape') exit(); if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault(); }, ku=e=>{ keys[e.code]=false; };
   addEventListener('keydown',kd); addEventListener('keyup',ku);
   let drag=null; const pd=e=>{ if(e.target.closest&&e.target.closest('.jet-end')) return; drag={x:e.clientX,y:e.clientY,dx:0,dy:0}; }, pm=e=>{ if(drag){ drag.dx=e.clientX-drag.x; drag.dy=e.clientY-drag.y; } }, pu=()=>{ drag=null; };
   addEventListener('pointerdown',pd); addEventListener('pointermove',pm); addEventListener('pointerup',pu); addEventListener('pointercancel',pu);
@@ -381,8 +381,12 @@ export async function runJet({renderer,onExit,again=false}){
   function restart(){ cleanup(); runJet({renderer,onExit,again}); }
 
   const clock=new THREE.Clock();
+  let quitHold=0;   // B·Y 버튼을 2초 누르고 있으면 나가기
   renderer.setAnimationLoop(()=>{
     const dt=Math.min(clock.getDelta(),0.05), vr=vrNow(); frame++;
+    { let b=false; if(vr) for(const src of renderer.xr.getSession().inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;
+      quitHold=b?(quitHold||performance.now()):0; if(b&&frame%12===0) haptic(0.25,40);
+      if(quitHold&&performance.now()-quitHold>=2000) exit(); }
     if(vr&&!calib){ const fr=renderer.xr.getFrame(), ref=renderer.xr.getReferenceSpace(); const vp=fr&&ref&&fr.getViewerPose(ref);   // 머리 위치를 조종석 눈 위치로
       if(vp){ const p=vp.transform.position; w.seat.position.set(-p.x,-p.y,-p.z); calib=true; } }
     const t=now(), inp=state==='fly'?readInput():{sx:0,sy:0,trig:vr?readInput().trig:false};

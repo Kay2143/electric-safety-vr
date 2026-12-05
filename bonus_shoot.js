@@ -209,7 +209,7 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
   // 입력
   const hands={ right:{gun:'bubble',fire:false,gripPrev:false,src:null,rayO:V3(),rayD:V3(0,0,-1)}, left:{gun:'water',fire:false,gripPrev:false,src:null,rayO:V3(),rayD:V3(0,0,-1)} };
   let mouse={x:0,y:0,btn:-1}, tool='bubble', touchFire=false;
-  const kd=e=>{ if(e.code==='Digit1') setTool('bubble'); else if(e.code==='Digit2') setTool('water'); };
+  const kd=e=>{ if(e.code==='Escape') return exit(); if(e.code==='Digit1') setTool('bubble'); else if(e.code==='Digit2') setTool('water'); };
   const setTool=t=>{ tool=t; toolsEl.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); };
   const pm=e=>{ const r=renderer.domElement.getBoundingClientRect(); mouse.x=(e.clientX-r.left)/r.width*2-1; mouse.y=-((e.clientY-r.top)/r.height*2-1); cross.style.left=e.clientX+'px'; cross.style.top=e.clientY+'px'; };
   const pd=e=>{ if(e.target.closest&&(e.target.closest('.shoot-tools')||e.target.closest('.shoot-end'))) return; pm(e); if(e.pointerType==='mouse') mouse.btn=e.button; else { mouse.btn=tool==='water'?2:0; touchFire=true; } };
@@ -271,8 +271,12 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
   drawBoard('준비!','찌릿이는 비눗방울, 불꽃이는 물총!');
   const ray=new THREE.Raycaster(), _q=new THREE.Quaternion();
   const clock=new THREE.Clock(); let frame=0, autoFire=null;
+  let quitHold=0;   // B·Y 버튼을 2초 누르고 있으면 나가기
   renderer.setAnimationLoop(()=>{
     const dt=Math.min(clock.getDelta(),0.05), vr=vrNow(), t=now(); frame++;
+    { let b=false; if(vr) for(const src of renderer.xr.getSession().inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;
+      quitHold=b?(quitHold||performance.now()):0; if(b&&frame%12===0) for(const s of renderer.xr.getSession().inputSources) haptic(s,0.25,40);
+      if(quitHold&&performance.now()-quitHold>=2000) exit(); }
     // VR: 처음 한 번, 체험자가 보는 쪽으로 무대를 돌려 놓는다
     if(vr&&!calib){ const fr=renderer.xr.getFrame(), ref=renderer.xr.getReferenceSpace(), vp=fr&&ref&&fr.getViewerPose(ref);
       if(vp){ const p=vp.transform.position, o=vp.transform.orientation; _q.set(o.x,o.y,o.z,o.w); const f=V3(0,0,-1).applyQuaternion(_q); w.arena.position.set(p.x,0,p.z); w.arena.rotation.y=Math.atan2(-f.x,-f.z); calib=true;
