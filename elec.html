@@ -1273,10 +1273,7 @@ function layout(ctx,draw){
     text(D.kicker,30,'400','#ffc928',40,DFONT); gap(6);
     text(D.title,56,'400','#f1f5f7',68,DFONT); gap(14);
     text(D.body,31,'500','#c9d6df',46); gap(22);
-    text('어떻게 갈까요?',36,'400','#ffc928',48,DFONT); gap(12);
-    TRAVELS.forEach((tr,i)=>{ option(`${tr.name} · ${tr.desc}`,i,'tr_'+tr.id); gap(14); });
-    if(renderer.xr.isPresenting){ gap(4); text('어지러우면 잠깐 눈을 감거나 아래를 봐도 괜찮아요.',26,'500','#9fb3c1',38); }
-    if(PICK){ gap(16); cta('체험 다시 고르기','modeback',true); }
+    cta('꽁드리와 출발!','go_intro');
   } else if(ui.mode==='travel'){
     text('다음 미션',30,'400','#ffc928',40,DFONT); gap(6);
     text('어떻게 이동할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
@@ -1431,7 +1428,8 @@ function onAction(key){
   else if(key==='pause_resume') hidePanel();
   else if(key==='pause_exit') quitToStart();
   else if(key==='bonus_exit'){ if(MODE!=='all'||PICK) goPlaza(); else returnHome(); }
-  else if(key==='pick_elec'||key==='pick_fire'){ MODE=key==='pick_elec'?'elec':'fire'; showPanel('depart'); }
+  else if(key==='pick_elec'||key==='pick_fire'){ MODE=key==='pick_elec'?'elec':'fire'; ggLead(); }
+  else if(key==='go_intro') ggLead();
   else if(key==='modeback') showPanel('modepick');
   else if(key.startsWith('tr_')) startTravel(key.slice(3));
 }
@@ -1612,7 +1610,7 @@ addEventListener('keydown',e=>{
     return; }
   if(panel.visible){
     if(ui.mode==='question'&&/^(Digit|Numpad)[123]$/.test(e.code)) answer(+e.code.slice(-1)-1);
-    else if(ui.mode==='depart'&&/^(Digit|Numpad)[123]$/.test(e.code)) onAction('tr_'+TRAVELS[+e.code.slice(-1)-1].id);
+    else if(ui.mode==='depart'&&(e.code==='Enter'||e.code==='Space')) onAction('go_intro');
     else if(ui.mode==='bonuspick'&&/^((Digit|Numpad)[123]|Key[ABC])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'bonus_jet':/[2B]$/.test(e.code)?'bonus_shoot':'bonus_exit');
     else if(ui.mode==='modepick'&&/^((Digit|Numpad)[12]|Key[AB])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'pick_elec':'pick_fire');
     else if(e.code==='Enter'||e.code==='Space'||e.code==='KeyE'){ if(ui.mode==='intro') onAction('start'); else if(ui.mode==='feedback') onAction('next'); else if(ui.mode==='end') onAction('restart'); else if(ui.mode==='fail') onAction('rewind'); else if(ui.mode==='story') onAction(STORY[ui.story].key); }
@@ -1971,13 +1969,84 @@ function enterPlaza(){ buildTravelWorlds(); stopTravelSnd(); if(world==='fire') 
   world='arrive'; showWorld('arrive'); carrier.remove(worlds.coaster.userData.cart); worlds.hole.userData.streaks.visible=false;
   worlds.arrive.add(rig); rig.position.set(0,seatLift(),3.4); rig.rotation.set(0,0,0); yaw=0; pitch=-0.05; camera.fov=72; camera.far=2500; camera.position.y=renderer.xr.isPresenting?camera.position.y:EYE; camera.updateProjectionMatrix();
   document.body.classList.add('travel'); travelCap.textContent='출발 광장'; travelCap.hidden=false; wristDirty=true;
-  if(audioOn) ambBus.gain.setTargetAtTime(0,actx.currentTime,.3); }
+  if(audioOn) ambBus.gain.setTargetAtTime(0,actx.currentTime,.3); ggReset(); }
+/* ---------- 꽁드리: 출발 광장에서 인사하고, 체험을 고르면 체험의 방으로 데려간다 ---------- */
+const GG={obj:null,bubble:null,btex:null,wingL:null,wingR:null,head:null,beak:null,state:'idle',t:0,home:new THREE.Vector3(1.3,0,1.0),rz0:3.4,rx0:0,done:false,flap:0};
+function ggSay(msg){ if(!GG.bubble) return; const c=GG.btex.image, x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height);
+  x.fillStyle='rgba(13,26,36,.96)'; x.strokeStyle='#ffc928'; x.lineWidth=8; x.beginPath(); x.roundRect(8,8,c.width-16,c.height-60,44); x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(c.width/2-30,c.height-56); x.lineTo(c.width/2,c.height-8); x.lineTo(c.width/2+30,c.height-56); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle='rgba(13,26,36,1)'; x.fillRect(c.width/2-26,c.height-64,52,12);
+  x.fillStyle='#ffc928'; x.font=`400 40px ${DFONT}`; x.textBaseline='top'; x.fillText('꽁드리',40,30);
+  x.fillStyle='#f1f5f7'; x.font=`700 46px ${FONT}`; wrap(x,msg,c.width-80).slice(0,3).forEach((l,i)=>x.fillText(l,40,88+i*58));
+  GG.btex.needsUpdate=true; GG.bubble.visible=true; wristMsg='꽁드리: '+msg; wristMsgT=4; wristDirty=true;
+  if(audioOn){ const t0=actx.currentTime; for(let i=0;i<3;i++) tone(sfxIn,{t:t0+i*0.11,f0:1300+i*180,f1:1900+i*120,dur:.07,peak:.12}); }
+  try{ if(window.speechSynthesis&&!muted){ const v=speechSynthesis.getVoices().find(v=>/^ko/i.test(v.lang)); if(v){ const u=new SpeechSynthesisUtterance(msg); u.voice=v; u.lang=v.lang; u.pitch=1.6; u.rate=1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } } }catch(e){} }
+function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.15;
+  // 원주시 공식 꽁드리 모습: 큰 남색 머리, 빨간 가면 눈 둘레, 노란 부리, 머리 위 빨간 공(X 표시), 노란 몸, 흰 가슴, 엄지척, 굵은 검은 테두리
+  const yel=M(0xffe164,{roughness:.75}), red=M(0xea5148,{roughness:.6}), redD=M(0xb8322a,{roughness:.6}), white=M(0xffffff,{roughness:.7}), ink=M(0x1d1d1b,{roughness:.8});
+  const olM=new THREE.MeshBasicMaterial({color:0x1d1d1b,side:THREE.BackSide});
+  // 타원 공 + 검은 테두리(뒤집은 껍데기)
+  const P=(r,mat,x,y,z,par,sx=1,sy=1,sz=1,w=0.014)=>{ const m=sph(r,mat,x,y,z,par); m.scale.set(sx,sy,sz);
+    const o=new THREE.Mesh(m.geometry,olM); o.scale.set(1+w/(r*sx),1+w/(r*sy),1+w/(r*sz)); m.add(o); return m; };
+  const _u=new THREE.Vector3(0,1,0);
+  const limb=(a,b,r,mat,par)=>{ const d=new THREE.Vector3().subVectors(b,a), L=d.length(); const m=P(r,mat,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,par,1,(L/2+r*0.6)/r,1);
+    m.quaternion.setFromUnitVectors(_u,d.normalize()); return m; };
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  // 얼굴 그림(가면·눈)을 머리 공에 입힌다. 공의 앞(+z)은 그림의 가로 1/4 지점
+  const fc=cvs(1024,512), fx=fc.getContext('2d'); fx.fillStyle='#064b8a'; fx.fillRect(0,0,1024,512);
+  fx.fillStyle='#ea5148'; for(const s of [-1,1]){ fx.beginPath(); fx.ellipse(256+s*50,246,60,74,0,0,Math.PI*2); fx.fill(); }
+  for(const s of [-1,1]){ fx.fillStyle='#ffffff'; fx.beginPath(); fx.ellipse(256+s*33,234,27,37,0,0,Math.PI*2); fx.fill();
+    fx.fillStyle='#1d1d1b'; fx.beginPath(); fx.ellipse(256+s*30,234,9,12,0,0,Math.PI*2); fx.fill(); }
+  const ftex=new THREE.CanvasTexture(fc); ftex.colorSpace=THREE.SRGBColorSpace; ftex.anisotropy=4;
+  // 몸
+  P(0.17,yel,0,0.21,0,g,1,1.05,0.85);
+  P(0.085,white,0,0.32,0.085,g,1.3,0.5,0.45,0.006);
+  for(const sx of [-1,1]){ P(0.06,yel,sx*0.075,0.07,0,g,1,1.1,1); P(0.065,yel,sx*0.08,0.02,0.03,g,1,0.5,1.35); }
+  // 머리
+  const head=new THREE.Group(); head.position.y=0.62; g.add(head); GG.head=head;
+  P(0.38,M(0xffffff,{map:ftex,roughness:.7}),0,0,0,head,1,0.71,0.84,0.02);
+  const beak=P(0.06,yel,0,-0.04,0.305,head,1.25,0.85,0.6); GG.beak=beak;
+  const smile=new THREE.Mesh(new THREE.TorusGeometry(0.03,0.005,6,16,Math.PI),ink); smile.rotation.z=Math.PI; smile.position.set(0,0.005,0.058); smile.scale.set(1/1.25,1/0.85,1/0.6); beak.add(smile);
+  const ball=P(0.1,red,0.09,0.27,-0.03,head);
+  const xm=new THREE.Group(); const n=V(0.36,0.57,0.74).normalize(); xm.position.copy(n).multiplyScalar(0.1); xm.quaternion.setFromUnitVectors(V(0,0,1),n); ball.add(xm);
+  for(const a of [0.7,-0.7]){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.012,0.01),redD); b.rotation.z=a; xm.add(b); }
+  // 팔: 오른팔(보는 사람 왼쪽)은 엄지척, 왼팔은 허리에
+  for(const sx of [-1,1]){ const w=new THREE.Group(); w.position.set(sx*0.13,0.28,0.02); g.add(w); if(sx<0) GG.wingL=w; else GG.wingR=w;
+    if(sx<0){ limb(V(0,0,0),V(-0.12,0.1,0.13),0.045,yel,w); P(0.06,yel,-0.12,0.1,0.14,w,1,1,0.9);
+      P(0.024,yel,-0.12,0.17,0.15,w,1,1.7,1,0.01); }
+    else { limb(V(0,0,0),V(0.09,-0.05,0),0.042,yel,w); limb(V(0.09,-0.05,0),V(0.03,-0.13,0.04),0.04,yel,w); P(0.045,yel,0.03,-0.13,0.04,w); } }
+  g.scale.setScalar(S); g.traverse(o=>{ if(o.isMesh){ o.castShadow=false; o.receiveShadow=false; } });
+  const pl=new THREE.PointLight(0xfff0d0,1.6,4,1.5); pl.position.set(0.4,1.4,0.8); g.add(pl);
+  const bc=cvs(640,320); GG.btex=new THREE.CanvasTexture(bc); GG.btex.colorSpace=THREE.SRGBColorSpace;
+  GG.bubble=new THREE.Sprite(new THREE.SpriteMaterial({map:GG.btex,transparent:true,depthWrite:false,toneMapped:false})); GG.bubble.scale.set(1.05,0.52,1); GG.bubble.position.set(-0.25,1.95,0); GG.bubble.renderOrder=6; g.add(GG.bubble);
+  GG.obj=g; worlds.arrive.add(g); }
+function ggReset(){ buildGgong(); GG.state='idle'; GG.t=0; GG.done=false; GG.obj.visible=true; GG.obj.position.copy(GG.home); GG.obj.scale.setScalar(1.15); GG.obj.rotation.set(0,-0.5,0);
+  ggSay(PICK?'안녕! 나는 원주의 꽁드리야. 어떤 안전 체험을 해 볼까?':`안녕! 나는 원주의 꽁드리야. ${DEPART[MODE]?.kicker||'안전 체험'} 하러 같이 가자!`); }
+// 체험을 고른 뒤: "자 그럼 우리 함께 떠나볼까?" → 꽁드리가 황금 문으로 깡총깡총, 체험자도 따라가고 → 문으로 쏙
+function ggLead(){ if(GG.state==='lead'||fader.on) return; buildGgong(); hidePanel(); GG.state='lead'; GG.t=0; GG.done=false; GG.rz0=rig.position.z; GG.rx0=rig.position.x;
+  ggSay('자 그럼 우리 함께 떠나볼까?'); }
+const _gv=new THREE.Vector3(), _gp=new THREE.Vector3(0,0,-3.7);
+const ease=k=>k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+function updateGgong(dt,t,vr){ if(!GG.obj||!GG.obj.visible) return; const o=GG.obj;
+  camera.getWorldPosition(_gv); worlds.arrive.worldToLocal(_gv);
+  const faceTo=(x,z,k)=>{ let a=Math.atan2(x-o.position.x,z-o.position.z)-o.rotation.y; a=Math.atan2(Math.sin(a),Math.cos(a)); o.rotation.y+=a*Math.min(1,dt*k); };
+  GG.flap=Math.max(0,GG.flap-dt);
+  if(GG.state==='idle'){ o.position.y=Math.abs(Math.sin(t*2.2))*0.03; faceTo(_gv.x,_gv.z,4); GG.head.rotation.z=Math.sin(t*1.3)*0.12; if(Math.random()<dt*0.4) GG.flap=0.5; }
+  else if(GG.state==='lead'){ const T=(GG.t+=dt);
+    if(T<1.8){ faceTo(_gv.x,_gv.z,5); o.position.y=Math.abs(Math.sin(T*7))*0.06; GG.flap=0.2; GG.beak.position.y=-0.04+Math.abs(Math.sin(T*18))*0.012; }
+    else { if(GG.bubble.visible&&T>2.6) GG.bubble.visible=false;
+      const k=Math.min(1,(T-1.8)/2.6), e=ease(k); faceTo(_gp.x,_gp.z,8);
+      o.position.x=GG.home.x+(_gp.x-GG.home.x)*e; o.position.z=GG.home.z+(_gp.z-GG.home.z)*e; o.position.y=Math.abs(Math.sin((T-1.8)*9))*0.22*(1-k*0.3); GG.flap=0.2;
+      const rk=ease(Math.min(1,Math.max(0,(T-2.1)/2.9))); rig.position.z=GG.rz0+(-0.4-GG.rz0)*rk; rig.position.x=GG.rx0*(1-rk); if(vr) vigT=Math.max(vigT,0.6);
+      if(T>4.3){ const j=Math.min(1,(T-4.3)/0.6); o.position.y=0.3+j*1.9; o.rotation.y+=dt*12; o.scale.setScalar(1.15*(1-j*0.95)); }
+      if(T>4.6&&!GG.done){ GG.done=true; if(audioOn) whoosh(); fadeTo(1,0.6,0xffffff,()=>{ GG.state='idle'; o.visible=false; introArrive(); }); } } }
+  const fl=GG.flap>0?Math.sin(t*28)*0.6:0; GG.wingL.rotation.z=0.15+fl; GG.wingR.rotation.z=-0.15-fl; }
 function goPlaza(){ hidePanel(); fadeTo(1,0.5,0x000000,()=>{ enterPlaza(); fadeTo(0,0.6,undefined,()=>showPanel(PICK?'modepick':'depart')); }); }
 function introArrive(){ const cap=DEPART[MODE].cap;
   if(MODE==='fire'){ m2Enter(0xffffff); setTimeout(()=>{ toast(cap); if(audioOn) fanfare(); },1200); return; }
   enterHouse(); toast(cap); fadeTo(0,0.9,undefined,()=>{ if(audioOn) fanfare(); showPanel('intro'); }); }
 function updateTravel(dt,t,vr){
-  if(world==='arrive'){ const g=worlds.arrive.userData.gate; g.userData.inner.rotation.z-=dt*0.8; return; }
+  if(world==='arrive'){ const g=worlds.arrive.userData.gate; g.userData.inner.rotation.z-=dt*0.8; updateGgong(dt,t,vr); return; }
   const W=worlds[TW.mode], U=W.userData; TW.t+=dt; let u;
   if(TW.mode==='coaster'){
     const h=TW.curve.getPointAt(Math.min(1,TW.s/TW.len)).y;
