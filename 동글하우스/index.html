@@ -433,17 +433,17 @@ const NAMES=['몽이','콩이','보리','초코','구름','마루','두부','별
 function makePet(type){
   const P=PETS[type], g=new THREE.Group(), body=new THREE.Group(); g.add(body);
   const mB=M(P.c), m2=M(P.c2), blk=mc(0x2b2b38), pink=mc(0xffa3b5), wht=mb(0xffffff), mE=mc(P.ear);
-  ball(.21,type==='panda'?m2:mB,body,0,.22,0,1,.95,1.05);
-  if(type!=='chick'&&type!=='panda') ball(.13,m2,body,0,.2,.12,1,1,.5);
-  const head=new THREE.Group(); head.position.set(0,.5,.05); body.add(head);
+  ball(.17,type==='panda'?m2:mB,body,0,.18,0,1,.95,1.05);
+  if(type!=='chick'&&type!=='panda') ball(.105,m2,body,0,.17,.1,1,1,.5);
+  const head=new THREE.Group(); head.position.set(0,.45,.04); head.scale.setScalar(1.32); body.add(head);
   ball(.23,mB,head,0,0,0,1.06,.95,1);
   const eyes=[];
   for(const s of[-1,1]){
     if(type==='panda'){const p=ball(.065,m2,head,s*.09,.02,.19,.85,1.1,.5);p.rotation.z=s*.5;}
-    const e=ball(.036,blk,head,s*.088,.02,.205,1,1.2,.6); ball(.36,wht,e,.32,.38,.75); eyes.push(e);
-    ball(.035,pink,head,s*.15,-.06,.17,1,.65,.5);
+    const e=ball(.046,blk,head,s*.09,.0,.2,1,1.2,.6); ball(.38,wht,e,.32,.4,.75); ball(.18,wht,e,-.32,-.36,.8); eyes.push(e);
+    ball(.042,pink,head,s*.155,-.075,.165,1,.6,.5);
   }
-  const feet=[]; for(const a of[[1,1],[-1,1],[1,-1],[-1,-1]]) feet.push(ball(.065,type==='chick'?mc(0xff9f43):type==='panda'?m2:mB,body,a[0]*.11,.05,a[1]*.1));
+  const feet=[]; for(const a of[[1,1],[-1,1],[1,-1],[-1,-1]]) feet.push(ball(.055,type==='chick'?mc(0xff9f43):type==='panda'?m2:mB,body,a[0]*.11,.05,a[1]*.1));
   const ears=[]; let tail=null;
   if(type==='dog'){for(const s of[-1,1]){const p=new THREE.Group();p.position.set(s*.19,.08,0);head.add(p);const e=ball(.085,mE,p,0,-.07,0,.6,1.4,.9);e.rotation.z=s*.35;ears.push(p);}
     ball(.085,m2,head,0,-.07,.19,1.2,.8,.8);ball(.03,blk,head,0,-.035,.265);tail=ball(.06,mB,body,0,.3,-.21,.8,.8,1.5);}
@@ -477,15 +477,15 @@ function headPos(){camera.getWorldPosition(V3);return V3;}
 function makeKid(){
   const g=new THREE.Group(), body=new THREE.Group(); g.add(body);
   const skin=M(0xffe2cc), hair=M(0x6b4430), shirt=M(0x7cc6ff), pants=M(0xffb36b), shoe=mc(0xff6b6b), blk=mc(0x2b2b38), wht=mb(0xffffff);
-  const legs=[]; for(const sd of[-1,1]){const l=new THREE.Group();l.position.set(sd*.08,.2,0);body.add(l);ball(.075,pants,l,0,-.08,0,1,1.4,1);ball(.07,shoe,l,0,-.17,.03,1,.6,1.4);legs.push(l);}
-  ball(.2,shirt,body,0,.38,0,1,1.05,.95); ball(.05,mc(0xffffff),body,0,.48,.18,1,1,.4);
-  const arms=[]; for(const sd of[-1,1]){const a=new THREE.Group();a.position.set(sd*.2,.5,0);body.add(a);ball(.06,shirt,a,0,-.07,0,1,1.5,1);ball(.055,skin,a,0,-.17,0);arms.push(a);}
-  const head=new THREE.Group(); head.position.set(0,.8,0); body.add(head);
+  const legs=[]; for(const sd of[-1,1]){const l=new THREE.Group();l.position.set(sd*.075,.16,0);body.add(l);ball(.068,pants,l,0,-.06,0,1,1.2,1);ball(.068,shoe,l,0,-.13,.03,1,.6,1.4);legs.push(l);}
+  ball(.17,shirt,body,0,.32,0,1,1.05,.95); ball(.045,mc(0xffffff),body,0,.4,.155,1,1,.4);
+  const arms=[]; for(const sd of[-1,1]){const a=new THREE.Group();a.position.set(sd*.17,.42,0);body.add(a);ball(.055,shirt,a,0,-.06,0,1,1.4,1);ball(.05,skin,a,0,-.15,0);arms.push(a);}
+  const head=new THREE.Group(); head.position.set(0,.7,0); head.scale.setScalar(1.28); body.add(head);
   ball(.27,skin,head,0,0,0);
   const cap=mesh(G.dome,hair,head,0,.02,-.015,.29,.3,.29); cap.rotation.x=-.35;
   for(let i=-2;i<=2;i++)ball(.075,hair,head,i*.075,.15,.2-Math.abs(i)*.03,1,.8,.7);
   ball(.1,hair,head,0,.29,-.08); ball(.03,mc(0xff6b8f),head,.07,.27,-.03);
-  const eyes=[]; for(const sd of[-1,1]){const e=ball(.036,blk,head,sd*.09,.0,.25,1,1.25,.6);ball(.36,wht,e,.32,.38,.75);eyes.push(e);ball(.04,mc(0xffa3b5),head,sd*.16,-.07,.21,1,.6,.4);}
+  const eyes=[]; for(const sd of[-1,1]){const e=ball(.046,blk,head,sd*.1,-.02,.245,1,1.25,.6);ball(.38,wht,e,.32,.4,.75);ball(.18,wht,e,-.32,-.36,.8);eyes.push(e);ball(.048,mc(0xffa3b5),head,sd*.17,-.09,.2,1,.6,.4);}
   const m=mesh(new THREE.TorusGeometry(.04,.012,6,12,Math.PI),blk,head,0,-.07,.255); m.rotation.z=Math.PI;
   blob(g,.32);
   const tag=canvasTex(640,180), sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tag,depthTest:false,transparent:true}));
@@ -551,7 +551,7 @@ function updateFriend(dt,t){
     else if(f.state==='dance'){by=Math.abs(Math.sin(t*8))*.12;v.arms[0].rotation.z=-1.5+Math.sin(t*8)*.8;v.arms[1].rotation.z=1.5+Math.sin(t*8)*.8;}
     else if(f.state!=='throw'){v.arms[0].rotation.x*=.85;v.arms[1].rotation.x*=.85;v.arms[0].rotation.z*=.85;v.arms[1].rotation.z=(f.idle>5&&f.idle<6.5)?2.4+Math.sin(t*12)*.4:v.arms[1].rotation.z*.85;by=Math.sin(t*2)*.01;}}
   b.position.y=by; b.scale.y=f.state==='sleep'?.8:1;
-  f.blinkT-=dt; const closed=f.state==='sleep'||f.blinkT<.12; if(f.blinkT<0)f.blinkT=2+Math.random()*3; for(const e of v.eyes)e.scale.y=closed?.006:.045;
+  f.blinkT-=dt; const closed=f.state==='sleep'||f.blinkT<.12; if(f.blinkT<0)f.blinkT=2+Math.random()*3; for(const e of v.eyes)e.scale.y=closed?.006:.0575;
   // VR: 손을 대면 하이파이브
   if(vr&&started)for(const c of ctrls){if(!c.userData.on)continue;c.getWorldPosition(V1);v.head.getWorldPosition(V2);const d1=V1.distanceTo(V2);friendHand(V2);if(d1<.35||V1.distanceTo(V2)<.25)friendHi();}
 }
@@ -612,7 +612,7 @@ function updatePet(p,dt){
   if(v.tail) v.tail.rotation.y=Math.sin(t*(p.state==='happy'||moving?14:4))*.5;
   for(let i=0;i<v.ears.length;i++) v.ears[i].rotation.x=Math.sin(t*3+i)*.12+(moving?Math.sin(p.phase)*.2:0);
   p.blinkT-=dt; const closed=p.state==='sleep'||p.blinkT<.12; if(p.blinkT<0)p.blinkT=2+Math.random()*3;
-  for(const e of v.eyes) e.scale.y=closed?.006:.043;
+  for(const e of v.eyes) e.scale.y=closed?.006:.0552;
   if(p.state==='sleep'&&Math.random()<dt*.8) spawn(TEX.zzz,V1.copy(pos).setY(pos.y+.8),V2.set(.1,.35,0),1.8,.18);
   // 쓰다듬기: VR 손을 머리에 대면
   if(vr) for(const c of ctrls){ if(!c.userData.on) continue; c.getWorldPosition(V1); v.head.getWorldPosition(V2); if(V1.distanceTo(V2)<.3) petAct(p,'pat'); }
@@ -1014,7 +1014,7 @@ function updateRides(dt){
   rig.position.x+=V1.x-pose.p.x; rig.position.y+=V1.y-pose.p.y; rig.position.z+=V1.z-pose.p.z; rig.updateMatrixWorld(true);
   pose.p.copy(V1); pose.y=Y;
   if(D.music){const k=Math.floor(pose.t/.32);if(k!==pose.mk){pose.mk=k;tone([523,659,784,659,587,698,880,698,784,659,523,587][k%12],.28,'triangle',.06);}}
-  if(friend.state==='ride'&&g.userData.fr){const f=g.userData.fr,v=friend.v;f.getWorldPosition(V3);v.g.position.set(V3.x,V3.y-.2,V3.z);f.getWorldDirection(V3);v.g.rotation.y=Math.atan2(V3.x,V3.z);
+  if(friend.state==='ride'&&g.userData.fr){const f=g.userData.fr,v=friend.v;f.getWorldPosition(V3);v.g.position.set(V3.x,V3.y-.16,V3.z);f.getWorldDirection(V3);v.g.rotation.y=Math.atan2(V3.x,V3.z);
     v.legs[0].rotation.x=v.legs[1].rotation.x=-1.4;v.arms[0].rotation.z=-2.3+Math.sin(pose.t*6)*.3;v.arms[1].rotation.z=2.3-Math.sin(pose.t*6)*.3;}
   if(D.dur&&pose.t>D.dur)endPose();
 }
