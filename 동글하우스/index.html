@@ -399,22 +399,12 @@ function makePet(type){
   return {g,body,head,eyes,ears,tail,feet,tag,sp,acc:null};
 }
 const pets=[];
-const lvl=h=>h>=50?4:h>=30?3:h>=15?2:h>=5?1:0;
-const LVNAME=['','리본','꽃 화관','모자','왕관'];
-function setAcc(p){
-  const L=lvl(p.hearts); if(p.v.acc){p.v.head.remove(p.v.acc);p.v.acc=null;} if(!L) return;
-  const a=new THREE.Group(); a.position.y=.2; p.v.head.add(a); p.v.acc=a;
-  if(L===1){for(const s of[-1,1]){const c=mesh(G.cone,mc(0xff5c8a),a,s*.09,0,0,.06,.12,.04);c.rotation.z=s*Math.PI/2;}ball(.035,mc(0xff5c8a),a,0,0,0); a.position.set(.12,.17,0); a.rotation.z=-.4;}
-  if(L===2){for(let i=0;i<9;i++){const t=i/9*Math.PI*2;ball(.045,mc([0xff9de0,0xffd23f,0xffffff][i%3]),a,Math.cos(t)*.15,0,Math.sin(t)*.15);}}
-  if(L===3){mesh(G.cone,mc(0x7cb8ff),a,0,.1,0,.12,.24,.12);ball(.04,mc(0xffd23f),a,0,.23,0);cyl(.13,.02,mc(0xffffff),a,0,0,0);}
-  if(L===4){const gold=M(0xffd23f);cyl(.13,.09,gold,a,0,.03,0);for(let i=0;i<5;i++){const t=i/5*Math.PI*2;ball(.035,gold,a,Math.cos(t)*.12,.1,Math.sin(t)*.12);}ball(.03,mc(0xff5c8a),a,0,.04,.13);}
-}
 function addPet(type,o={}){
   const v=makePet(type), used=pets.map(p=>p.name), free=NAMES.filter(n=>!used.includes(n));
   const p={type,name:o.name||free[Math.floor(Math.random()*free.length)]||PETS[type].name,full:o.full??40,fun:o.fun??60,love:o.love??50,hearts:o.hearts??0,v,
     state:'idle',timer:1,target:null,onArrive:null,phase:Math.random()*6,blinkT:2,hover:0,patCD:0,tagKey:'',demo:!!o.demo};
   const[fx,fz]=front(1.6); v.g.position.set(o.x??fx,0,o.z??fz); v.g.position.y=floorY(v.g.position.x,v.g.position.z);
-  v.g.rotation.y=o.ry??Math.random()*6; v.g.userData.rec={kind:'pet',pet:p}; scene.add(v.g); pets.push(p); setAcc(p);
+  v.g.rotation.y=o.ry??Math.random()*6; v.g.userData.rec={kind:'pet',pet:p}; scene.add(v.g); pets.push(p);
   {const q=v.g.position,[ci,ck]=cellOf(q.x,q.z);if(!o.demo&&(!inPlot(q.x,q.z)||!nav.allowed[ck*N+ci]))relocate(p);}
   if(!o.name){poof(V1.copy(v.g.position).setY(v.g.position.y+.4),12);hearts(v.g.position,5);petSound(p);changed();}
   return p;
@@ -422,7 +412,7 @@ function addPet(type,o={}){
 function headPos(){camera.getWorldPosition(V3);return V3;}
 function front(d){const h=headPos();camera.getWorldDirection(V2);V2.y=0;V2.normalize();return[h.x+V2.x*d,h.z+V2.z*d];}
 function petCenter(p,out){return out.copy(p.v.g.position).setY(p.v.g.position.y+.45);}
-function addHearts(p,n){const before=lvl(p.hearts);p.hearts+=n;const L=lvl(p.hearts);if(L>before){setAcc(p);SFX.yay();stars(p.v.g.position,10);say(`${p.name}랑 더 친해졌어! 친구 레벨 ${L}이 돼서 ${LVNAME[L]}을 받았어!`,6);}}
+function addHearts(p,n){p.hearts+=n;}
 function walkTo(p,x,z,then,run){p.nav=null;p.state='walk';p.target=[x,z];p.onArrive=then||null;p.run=!!run;}
 function petAct(p,kind){
   const pos=p.v.g.position;
@@ -447,6 +437,7 @@ function petThink(p){
 function updatePet(p,dt){
   const v=p.v,g=v.g,pos=g.position,t=performance.now()/1000;
   p.full=Math.max(0,p.full-dt/5); p.fun=Math.max(0,p.fun-dt/4); p.love=Math.max(0,p.love-dt/6); p.patCD-=dt; p.hover-=dt; p.delArm=(p.delArm||0)-dt;
+  if(p.beaconT>0){p.beaconT-=dt;const bc=beacon(p);bc.visible=true;bc.userData.ar.position.y=1.4+Math.abs(Math.sin(t*5))*.2;}else if(p.v.bc)p.v.bc.visible=false;
   if(!p.demo){const[ci,ck]=cellOf(pos.x,pos.z);if(!inPlot(pos.x,pos.z)||!nav.allowed[ck*N+ci])relocate(p);}
   let moving=false;
   if(p.state!=='sleep') p.bed=null;
@@ -495,7 +486,7 @@ function drawTag(p){
   x.fillStyle='#fffaf0'; x.strokeStyle='#ffb27a'; x.lineWidth=8;
   if(mode==='low'){x.beginPath();x.roundRect(86,60,340,100,50);x.fill();x.stroke();x.fillStyle='#ff6b6b';x.font=`50px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.fillText(low,256,112);}
   else{x.beginPath();x.roundRect(8,8,496,208,40);x.fill();x.stroke();x.fillStyle='#3b3355';x.textBaseline='middle';x.font=`50px ${FONT}`;x.textAlign='left';x.fillText(`${p.name}`,30,50);
-    x.font=`36px ${FONT}`;x.fillStyle='#ff6b8f';heartPath(x,300,48,18);x.fill();x.fillText(`${p.hearts}  Lv${lvl(p.hearts)}`,330,52);
+    x.font=`36px ${FONT}`;x.fillStyle='#ff6b8f';heartPath(x,300,48,18);x.fill();x.fillText(`${p.hearts}`,330,52);
     [['밥',p.full,'#ffa94d'],['놀이',p.fun,'#74c0fc'],['사랑',p.love,'#ff8fb1']].forEach(([n,val,col],i)=>{const y=108+i*36;x.fillStyle='#6a5f86';x.font=`30px ${FONT}`;x.fillText(n,30,y);x.fillStyle='#efe6f7';x.beginPath();x.roundRect(120,y-12,360,24,12);x.fill();x.fillStyle=col;x.beginPath();x.roundRect(120,y-12,Math.max(24,360*val/100),24,12);x.fill();});}
   p.v.tag.needsUpdate=true;
 }
@@ -596,7 +587,7 @@ const STEPS=[
  ['[공 던지기]를 고르고 {누르면} 공이 날아가. 친구가 물어 올 거야!',()=>st.stats.fetched>=1],
  ['[놀기]에서 [캐기]를 고르고 나무를 3번 {눌러} 봐. 캔 나무는 다른 곳에 심을 수 있어!',()=>st.stats.dug>=1],
  ['졸리지 않아? [놀기] → [앉기·눕기]를 고르고 침대를 {눌러} 봐. 누워서 잘 수 있어!',()=>st.stats.slept>=1],
- ['최고야! 이제 마음껏 꾸미고 친구들과 놀자. [밥그릇]에 밥을 채우고 [동물 침대]를 놓으면 친구들이 알아서 먹고 자. 친구는 6마리까지 올 수 있어!',()=>false],
+ ['최고야! 이제 마음껏 꾸미고 친구들과 놀자. [밥그릇]에 밥을 채우고 [동물 침대]를 놓으면 친구들이 알아서 먹고 자. 친구는 6마리까지 올 수 있어! 친구가 안 보이면 [지도]에서 찾아 봐.',()=>false],
 ];
 function fmt(s){return s.replace('{누르면}',vr?'방아쇠로 누르면':'클릭하면').replace('{눌러}',vr?'방아쇠를 당겨':'클릭해').replace('{메뉴}',vr?'왼손 메뉴':'왼쪽 아래 메뉴')
   .replace('{돌리기}',vr?'쥐기 버튼':'Q·E 키').replace('{쓰다듬기}',vr?'친구 머리에 손을 살짝 대 봐. 쓰다듬기가 돼! [쓰다듬기]를 골라 방아쇠로 눌러도 좋아.':'[쓰다듬기]를 고르고 친구를 클릭해 쓰다듬어 줘!');}
@@ -606,14 +597,14 @@ function checkSteps(dt){stepCheckT-=dt;if(stepCheckT>0)return;stepCheckT=.8;if(s
   if(st.step<STEPS.length-1&&STEPS[st.step][1]()){st.step++;st.stars++;SFX.yay();stars(guide.position.clone().setY(guide.position.y-.5),10);setStepText();sayT=0;speak(stepText);saveTut();}}
 
 // ================= 메뉴 판 =================
-const TABS=[['build','집 짓기','#ff9f6b'],['deco','꾸미기','#5aa9ff'],['pet','동물','#f5b82e'],['play','놀기','#ff7fa8'],['paint','색칠','#b08cff'],['move','옮기기','#3fbf7f'],['del','지우기','#ff6b81']];
+const TABS=[['build','집 짓기','#ff9f6b'],['deco','꾸미기','#5aa9ff'],['pet','동물','#f5b82e'],['play','놀기','#ff7fa8'],['map','지도','#2fb3c6'],['paint','색칠','#b08cff'],['move','옮기기','#3fbf7f'],['del','지우기','#ff6b81']];
 const PAINT=[0xff8a8a,0xffb36b,0xffe27a,0x9be37a,0x7fd8d0,0x7cb8ff,0xa99bff,0xffa6d6,0xffffff,0xc8a27a,0x8d6e63,0x5c6b7a];
 let tab='build', tool={kind:'wall',type:'wall'}, lastBuild=tool, lastPlay={kind:'dig'}, lastItem='bed', paintC=0x7cb8ff, petAct2='food', ghostRot=0, uiDirty=true, hoverBtn=null, resetArm=0;
 const uTex=canvasTex(1024,768), UIW=1024, UIH=768;
 const panel=new THREE.Mesh(new THREE.PlaneGeometry(.34,.255),new THREE.MeshBasicMaterial({map:uTex,transparent:true,depthTest:false}));
 panel.renderOrder=40; let panelMode='wrist';
 let btns=[];
-function setTab(k){tab=k;held&&cancelHeld();if(k==='build')tool=lastBuild;if(k==='deco')tool={kind:'item',id:lastItem};if(k==='play')tool=lastPlay;if(k==='pet')tool={kind:'pet',act:petAct2};if(k==='paint')tool={kind:'paint'};if(k==='move')tool={kind:'move'};if(k==='del')tool={kind:'del'};uiDirty=true;}
+function setTab(k){tab=k;held&&cancelHeld();if(k==='build')tool=lastBuild;if(k==='deco')tool={kind:'item',id:lastItem};if(k==='play')tool=lastPlay;if(k==='map')tool={kind:'look'};if(k==='pet')tool={kind:'pet',act:petAct2};if(k==='paint')tool={kind:'paint'};if(k==='move')tool={kind:'move'};if(k==='del')tool={kind:'del'};uiDirty=true;}
 function drawUI(){
   const x=uTex.userData.c.getContext('2d'); btns=[]; x.clearRect(0,0,UIW,UIH);
   const tc=TABS.find(t=>t[0]===tab)[2];
@@ -621,7 +612,7 @@ function drawUI(){
   x.textAlign='center';x.textBaseline='middle';
   const B=(id,X,Y,w,h,fill,label,fn,opt={})=>{const hov=hoverBtn===id;btns.push({id,x:X,y:Y,w,h,fn});x.fillStyle=opt.on?fill:hov?'#fff0dc':'#ffffff';x.beginPath();x.roundRect(X,Y,w,h,Math.min(28,h/2));x.fill();x.lineWidth=opt.on?0:5;x.strokeStyle=fill;if(!opt.on)x.stroke();
     if(opt.icon)opt.icon(x,X+w/2,Y+h*.42,opt.on);x.fillStyle=opt.on?'#fff':'#3b3355';x.font=`${opt.fs||38}px ${FONT}`;x.fillText(label,X+w/2,Y+(opt.icon?h*.82:h/2+2));};
-  TABS.forEach(([k,n,c],i)=>B('t'+k,20+i*141,20,133,84,c,n,()=>setTab(k),{on:tab===k,fs:32}));
+  TABS.forEach(([k,n,c],i)=>B('t'+k,16+i*124,20,118,84,c,n,()=>setTab(k),{on:tab===k,fs:27}));
   x.font=`30px ${FONT}`;
   const hint=s=>{x.fillStyle='#7c7398';x.font=`30px ${FONT}`;x.fillText(fmt(s),UIW/2,600);};
   if(tab==='build'){
@@ -656,16 +647,39 @@ function drawUI(){
     [['tree','나무','tree'],['rock','바위','rock'],['flower','꽃','flowers']].forEach(([b,n,id],i)=>B('pl'+b,30+i*330,340,300,110,'#ff7fa8',`${n} ${bag[b]}개`,()=>{tool={kind:'plant',bag:b,id};lastPlay=tool;},{on:tool.kind==='plant'&&tool.bag===b,fs:40}));
     hint(tool.kind==='rest'?'침대를 {누르면} 누워서 자요 · 소파·의자엔 앉아요':tool.kind==='plant'?'심을 곳을 {눌러}요 · 가방에 있어야 심을 수 있어요':'나무·바위·꽃을 {눌러}요 · 나무는 3번, 바위는 2번!');
   }
+  if(tab==='map'){
+    const S=500,X0=24,Y0=116,cx=X0+S/2,cy=Y0+S/2,k=(S/2-14)/ISL,P=c=>[cx+c[0]*k,cy+c[1]*k];
+    x.save();x.beginPath();x.roundRect(X0,Y0,S,S,30);x.clip();x.fillStyle=css(PLACES[place].sea?PLACES[place].sea:0x5fcbe6);x.fillRect(X0,Y0,S,S);
+    x.fillStyle=css(PLACES[place].ground);x.beginPath();x.arc(cx,cy,ISL*k,0,7);x.fill();x.lineWidth=4;x.strokeStyle='rgba(255,255,255,.7)';x.stroke();
+    x.fillStyle='#f3d6a6';for(const f of floors.values()){const[a,b]=P(cellC(f.i,f.k));x.fillRect(a-C*k/2,b-C*k/2,C*k,C*k);}
+    x.fillStyle='rgba(255,120,120,.55)';for(const r of roofs.values()){const[a,b]=P(cellC(r.i,r.k));x.fillRect(a-C*k/2,b-C*k/2,C*k,C*k);}
+    x.lineCap='round';for(const w of walls.values()){const[ex,ez,ry]=edgePos(w.e),hx=ry?0:C/2,hz=ry?C/2:0;const[a,b]=P([ex-hx,ez-hz]),[c2,d2]=P([ex+hx,ez+hz]);x.strokeStyle=w.type==='door'?'#ff8a7a':w.type==='window'?'#74c0fc':'#8a5a35';x.lineWidth=5;x.beginPath();x.moveTo(a,b);x.lineTo(c2,d2);x.stroke();}
+    for(const n of nature){if(n.removed)continue;const[a,b]=P([n.obj.position.x,n.obj.position.z]);x.fillStyle=n.type==='tree'?'#3f9a52':'#9a948a';x.beginPath();x.arc(a,b,n.type==='tree'?6:4,0,7);x.fill();}
+    x.fillStyle='#8d7fa8';for(const it of items){const[a,b]=P([it.x,it.z]);x.beginPath();x.arc(a,b,3.5,0,7);x.fill();}
+    const tnow=performance.now()/1000;
+    pets.forEach((p,i)=>{const q=p.v.g.position,[a,b]=P([q.x,q.z]);if(p.beaconT>0){x.strokeStyle='#ffd23f';x.lineWidth=5;x.beginPath();x.arc(a,b,18+Math.sin(tnow*6)*5,0,7);x.stroke();}
+      x.fillStyle=css(PETS[p.type].c===0xffffff?0xf2eef8:PETS[p.type].c);x.beginPath();x.arc(a,b,13,0,7);x.fill();x.lineWidth=4;x.strokeStyle='#3b3355';x.stroke();
+      x.font=`24px ${FONT}`;x.lineWidth=6;x.strokeStyle='#fff';x.strokeText(p.name,a,b-26);x.fillStyle='#3b3355';x.fillText(p.name,a,b-26);
+      btns.push({id:'mp'+i,x:a-24,y:b-24,w:48,h:48,fn:()=>findPet(p)});});
+    {const h=headPos(),[a,b]=P([h.x,h.z]);camera.getWorldDirection(V2);const ang=Math.atan2(V2.z,V2.x);x.save();x.translate(a,b);x.rotate(ang);x.fillStyle='#ff6b3d';x.beginPath();x.moveTo(20,0);x.lineTo(-12,-12);x.lineTo(-6,0);x.lineTo(-12,12);x.closePath();x.fill();x.lineWidth=3;x.strokeStyle='#fff';x.stroke();x.restore();}
+    x.restore();
+    x.textAlign='left';x.fillStyle='#3b3355';x.font=`34px ${FONT}`;x.fillText('동물 친구 찾기',560,140);x.textAlign='center';
+    const h=headPos();
+    pets.forEach((p,i)=>B('mf'+i,556,172+i*72,444,62,'#2fb3c6',`${p.name} · ${Math.round(Math.hypot(p.v.g.position.x-h.x,p.v.g.position.z-h.z))}m`,()=>findPet(p),{fs:30,on:p.beaconT>0}));
+    if(!pets.length){x.fillStyle='#7c7398';x.font=`28px ${FONT}`;x.fillText('아직 동물 친구가 없어요',778,250);}
+    x.fillStyle='#7c7398';x.font=`26px ${FONT}`;x.fillText('주황 화살표가 나예요 · 이름을 누르면 빛기둥이 서요',UIW/2,600+16);
+  }
   if(tab==='move'||tab==='del'){
     x.fillStyle=tab==='move'?'#3fbf7f':'#ff6b81';x.font=`56px ${FONT}`;x.fillText(tab==='move'?'옮기고 싶은 가구를 가리켜요':'지우고 싶은 것을 가리켜요',UIW/2,250);
     x.fillStyle='#6a5f86';x.font=`36px ${FONT}`;wrap(x,fmt(tab==='move'?'{눌러} 집어 들고, 놓을 곳에서 한 번 더 {눌러}요. {돌리기}로 돌려요.':'벽·바닥·지붕·가구·나무·바위·꽃·동물 친구를 지울 수 있어요. 동물 친구는 한 번 더 눌러야 떠나요.'),880).forEach((l,i)=>x.fillText(l,UIW/2,350+i*50));
   }
   // 아래 줄: 별과 단계
-  x.fillStyle='#fff3d6';x.beginPath();x.roundRect(22,630,700,118,30);x.fill();
+  x.fillStyle='#fff3d6';x.beginPath();x.roundRect(22,630,560,118,30);x.fill();
   starPath(x,80,689,36);x.fillStyle='#ffd23f';x.fill();x.fillStyle='#3b3355';x.font=`34px ${FONT}`;x.fillText(String(st.stars),80,692);
-  x.textAlign='left';x.font=`28px ${FONT}`;wrap(x,stepText.replace(/ 나를.*$/,''),590).slice(0,3).forEach((l,i,a)=>x.fillText(l,124,689+(i-(a.length-1)/2)*34));x.textAlign='center';
-  B('snd',738,630,124,118,'#7c7398',soundOn?'소리 켬':'소리 끔',()=>{soundOn=!soundOn;if(!soundOn)try{speechSynthesis.cancel();}catch(e){}},{fs:30});
-  B('rst',874,630,128,118,'#ff6b81',resetArm>0?'한 번 더':'처음부터',()=>{if(resetArm>0){resetPlace();resetArm=0;}else{resetArm=3;say('한 번 더 누르면 이 장소의 집과 친구가 모두 지워져요.',3);}},{fs:30,on:resetArm>0});
+  x.textAlign='left';x.font=`28px ${FONT}`;wrap(x,stepText.replace(/ 나를.*$/,''),448).slice(0,3).forEach((l,i,a)=>x.fillText(l,124,689+(i-(a.length-1)/2)*34));x.textAlign='center';
+  B('fold',594,630,124,118,'#ff9f6b','접기',()=>{foldMenu();},{fs:32});
+  B('snd',730,630,124,118,'#7c7398',soundOn?'소리 켬':'소리 끔',()=>{soundOn=!soundOn;if(!soundOn)try{speechSynthesis.cancel();}catch(e){}},{fs:30});
+  B('rst',866,630,136,118,'#ff6b81',resetArm>0?'한 번 더':'처음부터',()=>{if(resetArm>0){resetPlace();resetArm=0;}else{resetArm=3;say('한 번 더 누르면 이 장소의 집과 친구가 모두 지워져요.',3);}},{fs:30,on:resetArm>0});
   uTex.needsUpdate=true; uiDirty=false;
 }
 function wallIcon(x,k,cx,cy,on){x.fillStyle=on?'#fff':'#ffd2b8';const h=k==='low'?50:96,y=cy+48-h;x.beginPath();x.roundRect(cx-60,y,120,h,10);x.fill();
@@ -704,11 +718,13 @@ function guidePick(){V1.copy(guide.position).sub(rc.ray.origin);const d=V1.lengt
 function aimAt(ray,allowPanel){
   rc.ray.copy(ray);
   if(allowPanel&&panel.visible&&panel.parent){const h=rc.intersectObject(panel)[0];if(h)return{kind:'panel',uv:h.uv,dist:h.distance};}
+  if(miniBtn.visible&&miniBtn.parent){const h=rc.intersectObject(miniBtn)[0];if(h)return{kind:'mini',dist:h.distance};}
   if(st.step===0){const d=guidePick();if(d)return{kind:'guide',dist:d};}
   const T=tool;
   if(T.kind==='roof'){const h=roofCellHit(rc.ray);if(!h)return{kind:'none',dist:4};const[cx,cz]=cellC(h.i,h.k);const ex=roofs.get(`${h.i}_${h.k}`);return{kind:'roofp',i:h.i,k:h.k,ok:!ex||ex.type!==T.type||Math.abs(ex.ry-roofRot())>.01,dist:h.t,grid:gridAt(cx,ROOFY+.02,cz)};}
   if(T.kind==='wall'){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};const e=edgeAt(g.x,g.z),[ex_,ez_]=edgePos(e);if(Math.hypot(ex_,ez_)>ISL-1.3)return{kind:'none',dist:g.t};const ex=walls.get(edgeKey(e));return{kind:'wall',e,ok:!ex||ex.type!==T.type,dist:g.t,grid:gridAt(g.x,.08,g.z)};}
   if(T.kind==='floor'){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};const[i,k]=cellOf(g.x,g.z);if(!cellOk(i,k))return{kind:'none',dist:g.t};return{kind:'floorp',i,k,ok:!floors.has(`${i}_${k}`),dist:g.t,grid:gridAt(g.x,.08,g.z)};}
+  if(T.kind==='look'){const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};}
   if(T.kind==='dig'){const o=natPick();if(o)return{kind:'nat',...o};const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};}
   if(T.kind==='rest'){const o=objPick(['item']);if(o&&SEATS[o.rec.id])return{kind:'obj',rec:o.rec,obj:o.obj,dist:o.dist};const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};}
   if(T.kind==='item'||T.kind==='plant'||T.kind==='move'&&held){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};return{kind:'place',x:Math.round(g.x*10)/10,z:Math.round(g.z*10)/10,y:g.y,dist:g.t};}
@@ -729,6 +745,7 @@ function aimAt(ray,allowPanel){
 function act(a,from,dir){
   if(!a)return;
   if(a.kind==='panel'){uiPress(a.uv);return;}
+  if(a.kind==='mini'){SFX.click();panelMode='wrist';attachPanel();uiDirty=true;return;}
   if(a.kind==='guide'){st.intro=true;return;}
   if(pose){endPose();return;}
   const T=tool;
@@ -757,7 +774,7 @@ function cancelHeld(){if(!held)return;held.obj.position.set(heldOrig.x,heldOrig.
 function removeGhost(){if(ghost){scene.remove(ghost);ghost=null;ghostKey='';}}
 function showAim(a){
   ring.visible=false; gridM.visible=!!(a&&a.grid); if(a&&a.grid)gridM.position.set(...a.grid);
-  if(!a||a.kind==='panel'||a.kind==='guide'||a.kind==='none'||a.kind==='throw'){ if(ghost)ghost.visible=false; if(held)held.obj.visible=true; return; }
+  if(!a||a.kind==='panel'||a.kind==='mini'||a.kind==='guide'||a.kind==='none'||a.kind==='throw'){ if(ghost)ghost.visible=false; if(held)held.obj.visible=true; return; }
   if(a.kind==='wall'){const key='w'+tool.type+a.ok;if(key!==ghostKey){removeGhost();ghost=makeWall(tool.type,0xfff3e0);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
     const[x,z,ry]=edgePos(a.e);ghost.position.set(x,FLOOR,z);ghost.rotation.y=ry;ghost.visible=true;return;}
   if(a.kind==='floorp'){const key='f'+a.ok;if(key!==ghostKey){removeGhost();ghost=makeFloor(TILEC);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
@@ -776,6 +793,10 @@ function showAim(a){
   ring.position.set(V1.x,_box.min.y+.05,V1.z);ring.scale.setScalar(Math.max(.3,Math.max(_size.x,_size.z)/2+.12));
   ring.material.color.set(tool.kind==='dig'||tool.kind==='rest'?0xff7fa8:tool.kind==='del'?0xff5a7a:tool.kind==='paint'?paintC:tool.kind==='move'?0x3fbf7f:0xffd23f);ring.visible=true;
 }
+function findPet(p){p.beaconT=10;p.hover=4;const h=headPos();walkTo(p,h.x,h.z,()=>{p.state='happy';p.timer=1;petSound(p);},true);petSound(p);
+  say(`${p.name}는 빛기둥이 있는 곳에 있어! 나한테 달려오고 있어.`,4);}
+function beacon(p){if(!p.v.bc){const g=new THREE.Group();mesh(G.cyl,new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:.4,depthWrite:false,fog:false}),g,0,4.2,0,.1,7,.1);
+  const ar=mesh(G.cone,new THREE.MeshBasicMaterial({color:0xff8a5c,fog:false}),g,0,1.4,0,.15,.28,.15);ar.rotation.x=Math.PI;g.userData.ar=ar;p.v.g.add(g);p.v.bc=g;}return p.v.bc;}
 function delNat(a){const r=a.rec;
   if(r.type==='flower')hideFlower(r.inst);else{deco.remove(r.obj);r.removed=true;}
   dug.add(r.id); poof(a.point,10); SFX.del(); changed();}
@@ -840,6 +861,34 @@ function collidePlayer(){
       if(d<PR){if(d<1e-4){dx=az;dz=ax;d=1;}const k=(PR-d)/d;px+=dx*k;pz+=dz*k;}}}
   rig.position.x+=px-h.x; rig.position.z+=pz-h.z;
 }
+// ---- 손으로 잡아 옮기기(VR 쥐기 버튼): 가구·바닥·지붕·벽 ----
+const grabs=new Map();
+function grabStart(c){
+  rc.ray.copy(ctrlRay(c)); const o=objPick(['item','tile','roof','wall']); if(!o||o.dist>10) return false;
+  for(const g of grabs.values()) if(g.rec===o.rec) return false;
+  if(held===o.rec) return false;
+  grabs.set(c,{rec:o.rec,pos:o.rec.obj.position.clone(),ry:o.rec.obj.rotation.y}); removeGhost(); SFX.click(); haptic(.5,50); return true;
+}
+function grabUpdate(){
+  for(const[c,g]of grabs){const r=ctrlRay(c),o=g.rec.obj;o.position.copy(r.origin).addScaledVector(r.direction,.5);
+    o.position.y-=g.rec.kind==='wall'?1.2:g.rec.kind==='roof'?.3:.15; if(o.position.y<0)o.position.y=0;
+    if(g.rec.kind==='item'){c.getWorldQuaternion(Q1);_eu.setFromQuaternion(Q1,'YXZ');o.rotation.y=_eu.y;}}
+}
+function fixItemsY(){for(const it of items){it.y=floorY(it.x,it.z);it.obj.position.y=it.y;}}
+function grabEnd(c){
+  const g=grabs.get(c); if(!g) return; grabs.delete(c);
+  const r=g.rec,o=r.obj,x=o.position.x,z=o.position.z;
+  const back=()=>{o.position.copy(g.pos);o.rotation.y=g.ry;SFX.del();say('거기에는 놓을 수 없어. 원래 자리로 돌아갔어.',2.5);};
+  if(Math.hypot(x,z)>ISL-.8){back();return;}
+  if(r.kind==='item'){r.x=Math.round(x*10)/10;r.z=Math.round(z*10)/10;r.y=floorY(r.x,r.z);r.ry=o.rotation.y;o.position.set(r.x,r.y,r.z);}
+  else if(r.kind==='tile'){const[i,k]=cellOf(x,z),key=`${i}_${k}`;if(!cellOk(i,k)||(floors.has(key)&&key!==r.key)){back();return;}
+    floors.delete(r.key);r.i=i;r.k=k;r.key=key;floors.set(key,r);const[cx,cz]=cellC(i,k);o.position.set(cx,0,cz);o.rotation.y=0;fixItemsY();}
+  else if(r.kind==='roof'){const[i,k]=cellOf(x,z),key=`${i}_${k}`;if(!cellOk(i,k)||(roofs.has(key)&&key!==r.key)){back();return;}
+    roofs.delete(r.key);r.i=i;r.k=k;r.key=key;roofs.set(key,r);const[cx,cz]=cellC(i,k);o.position.set(cx,ROOFY,cz);o.rotation.y=r.ry;}
+  else if(r.kind==='wall'){const e=edgeAt(x,z),key=edgeKey(e),[ex,ez,ery]=edgePos(e);if(Math.hypot(ex,ez)>ISL-1.3||(walls.has(key)&&key!==r.key)){back();return;}
+    walls.delete(r.key);r.e=e;r.key=key;walls.set(key,r);o.position.set(ex,FLOOR,ez);o.rotation.y=ery;rebuildPillars();buildNav();}
+  poof(V1.copy(o.position).setY(o.position.y+.3),8); SFX.pop(); haptic(.4,40); changed();
+}
 function ghostify(o,ok){o.traverse(m=>{if(m.isMesh&&m.material!==shadowMat){m.material=m.material.clone();m.material.transparent=true;m.material.opacity=.5;m.material.depthWrite=false;if(!ok)m.material.color.copy(ghostTint);}});}
 function rotateGhost(dir){if(tool.kind==='roof'){ghostRot=roofRot()+dir*Math.PI/2;SFX.click();}else if(tool.kind==='item'||held){ghostRot+=dir*Math.PI/4;SFX.click();}}
 
@@ -853,16 +902,26 @@ for(let i=0;i<2;i++){
   c.addEventListener('connected',e=>{c.userData.on=true;c.userData.hand=e.data.handedness;c.userData.src=e.data;attachPanel();});
   c.addEventListener('disconnected',()=>{c.userData.on=false;c.userData.hand=null;attachPanel();});
   c.addEventListener('selectstart',()=>{ac();activeCtrl=c;const r=ctrlRay(c);act(aimAt(r,c!==panelHost),r.origin.clone(),r.direction.clone());});
-  c.addEventListener('squeezestart',()=>{activeCtrl=c;rotateGhost(c.userData.hand==='left'?-1:1);});
+  c.addEventListener('squeezestart',()=>{activeCtrl=c;if(started&&!pose&&grabStart(c))return;rotateGhost(c.userData.hand==='left'?-1:1);});
+  c.addEventListener('squeezeend',()=>grabEnd(c));
   rig.add(c); ctrls.push(c);
   const grip=renderer.xr.getControllerGrip(i); rig.add(grip); c.userData.grip=grip;
   box(.045,.035,.12,mc(0xfffaf0),grip,0,0,.03,.017); ball(.02,mc(0xff9f6b),grip,0,.02,-.01);
 }
 const _ray=new THREE.Ray(), _m4=new THREE.Matrix4();
 function ctrlRay(c){_m4.identity().extractRotation(c.matrixWorld);_ray.origin.setFromMatrixPosition(c.matrixWorld);_ray.direction.set(0,0,-1).applyMatrix4(_m4);return _ray;}
+// 접은 메뉴: 손목(화면은 왼쪽 아래)에 작은 [메뉴] 단추만 남는다
+const miniDraw=x=>{x.clearRect(0,0,256,160);x.fillStyle='#ff9f6b';x.beginPath();x.roundRect(6,6,244,148,50);x.fill();x.lineWidth=8;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font=`66px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.fillText('메뉴',128,86);};
+const miniTex=canvasTex(256,160,miniDraw);
+const miniBtn=new THREE.Mesh(new THREE.PlaneGeometry(.09,.056),new THREE.MeshBasicMaterial({map:miniTex,transparent:true,depthTest:false})); miniBtn.renderOrder=40; miniBtn.visible=false;
+function foldMenu(){panelMode='mini';attachPanel();say(vr?'메뉴를 접었어! 쥐기 버튼으로 가구·바닥·벽·지붕을 가리켜 잡고 옮겨 봐. 손목의 [메뉴]를 누르면 다시 나와.':'메뉴를 접었어. 왼쪽 아래 [메뉴]를 누르면 다시 나와.',5);}
 function attachPanel(){
-  panel.parent&&panel.parent.remove(panel); panelHost=null;
-  if(panelMode==='hidden'){panel.visible=false;return;} panel.visible=true;
+  panel.parent&&panel.parent.remove(panel); miniBtn.parent&&miniBtn.parent.remove(miniBtn); panelHost=null;
+  if(panelMode==='mini'){panel.visible=false;miniBtn.visible=true;const left=vr&&ctrls.find(c=>c.userData.hand==='left');
+    if(left){left.userData.grip.add(miniBtn);miniBtn.position.set(0,.06,.01);miniBtn.rotation.set(-.75,0,0);miniBtn.scale.setScalar(1);}
+    else{camera.add(miniBtn);const hh=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*.6,hw=hh*camera.aspect;miniBtn.scale.setScalar(vr?1:1.5);miniBtn.position.set(vr?-.12:-hw+.09,vr?-.14:-hh+.06,vr?-.45:-.6);miniBtn.rotation.set(0,0,0);}
+    return;}
+  miniBtn.visible=false; panel.visible=true;
   if(!vr){camera.add(panel);placeDeskPanel();return;}
   const left=ctrls.find(c=>c.userData.hand==='left');
   if(panelMode==='wrist'&&left){left.userData.grip.add(panel);panel.position.set(0,.13,-.03);panel.rotation.set(-.75,0,0);panel.scale.setScalar(1);panelHost=left;}
@@ -876,7 +935,7 @@ function vrInput(dt){
   for(const src of s.inputSources){const gp=src.gamepad;if(!gp)continue;const ax=gp.axes;let x=ax[2]||0,y=ax[3]||0;if(Math.hypot(ax[0]||0,ax[1]||0)>Math.hypot(x,y)){x=ax[0]||0;y=ax[1]||0;}
     if(src.handedness==='right'){if(Math.abs(x)>.7&&Math.abs(x)>Math.abs(y)&&snapReady){turnRig(-Math.sign(x)*Math.PI/6);snapReady=false;vig=.5;}if(Math.abs(x)<.3)snapReady=true;if(Math.abs(y)>.35&&Math.abs(y)>Math.abs(x)&&Math.abs(y)>Math.hypot(mx,my)){mx=0;my=y;}}
     else if(Math.hypot(x,y)>Math.hypot(mx,my)){mx=x;my=y;}
-    const a=!!gp.buttons[4]?.pressed,k=src.handedness+'4';if(a&&!btnDown[k]){panelMode=panelMode==='wrist'?'front':panelMode==='front'?'hidden':'wrist';attachPanel();say(panelMode==='wrist'?'메뉴를 왼손에 붙였어.':panelMode==='front'?'메뉴를 앞에 크게 띄웠어.':'메뉴를 숨겼어. 다시 누르면 나와.',2.5);}btnDown[k]=a;}
+    const a=!!gp.buttons[4]?.pressed,k=src.handedness+'4';if(a&&!btnDown[k]){if(panelMode==='front')foldMenu();else{panelMode=panelMode==='wrist'?'front':'wrist';attachPanel();say(panelMode==='wrist'?'메뉴를 왼손에 붙였어.':'메뉴를 앞에 크게 띄웠어.',2.5);}}btnDown[k]=a;}
   if(Math.hypot(mx,my)<.15) return;
   camera.getWorldDirection(V1);V1.y=0;V1.normalize();
   if(pose&&Math.hypot(mx,my)<.5)return;
@@ -888,7 +947,7 @@ const vigM=mesh(new THREE.RingGeometry(.2,2,48),new THREE.MeshBasicMaterial({col
 
 // ================= 화면(마우스·키보드) 입력 =================
 const keys={}, mouse=new THREE.Vector2(), deskRay=new THREE.Ray(); let yaw=0,pitch=-.12,drag=null,mouseIn=false;
-addEventListener('keydown',e=>{if(!started)return;keys[e.code]=true;if(e.code==='KeyQ')rotateGhost(-1);if(e.code==='KeyE')rotateGhost(1);if(e.code==='KeyM'){panelMode=panelMode==='hidden'?'wrist':'hidden';attachPanel();}if(e.code==='Escape'){showStart();}});
+addEventListener('keydown',e=>{if(!started)return;keys[e.code]=true;if(e.code==='KeyQ')rotateGhost(-1);if(e.code==='KeyE')rotateGhost(1);if(e.code==='KeyM'){if(panelMode==='mini'){panelMode='wrist';attachPanel();}else foldMenu();}if(e.code==='Escape'){showStart();}});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 const cv=renderer.domElement;
 cv.addEventListener('pointerdown',e=>{if(!started)return;ac();drag={x:e.clientX,y:e.clientY,moved:false,yaw,pitch};cv.setPointerCapture(e.pointerId);setMouse(e);});
@@ -905,7 +964,7 @@ function deskMove(dt){rig.rotation.y=yaw;camera.rotation.set(pitch,0,0);
 
 // ================= 저장 =================
 const SKEY='donggeul-house-v2-', TKEY='donggeul-tut-v1';
-let saveT=0; function changed(){saveT=1;uiDirty=true;}
+let mapT=0, saveT=0; function changed(){saveT=1;uiDirty=true;}
 function snapshot(){return{walls:[...walls.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),floors:[...floors.values()].map(t=>[t.i,t.k,t.color]),dug:[...dug],bag,roofs:[...roofs.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),
   items:items.map(i=>[i.id,+i.x.toFixed(2),+i.y.toFixed(2),+i.z.toFixed(2),+i.ry.toFixed(3),i.color,i.filled?1:0]),
   pets:pets.filter(p=>!p.demo).map(p=>({type:p.type,name:p.name,x:+p.v.g.position.x.toFixed(2),z:+p.v.g.position.z.toFixed(2),full:Math.round(p.full),fun:Math.round(p.fun),love:Math.round(p.love),hearts:p.hearts}))};}
@@ -929,7 +988,7 @@ function markPlace(){document.querySelectorAll('.pl').forEach(b=>b.setAttribute(
 $('places').addEventListener('click',e=>{const b=e.target.closest('.pl');if(!b)return;if(b.dataset.p!==place){buildPlace(b.dataset.p);load();addDemo();}markPlace();refreshStart();});
 function $(id){return document.getElementById(id);}
 function begin(){for(const p of pets.filter(q=>q.demo)){scene.remove(p.v.g);pets.splice(pets.indexOf(p),1);}beganAt=performance.now();if(!vr){yaw=0;pitch=-.12;}started=true;$('start').hidden=true;$('hint').hidden=vr;ac();attachPanel();setStepText();uiDirty=true;gInit=false;if(!st.intro)say(STEPS[0][0],7);else speak(stepText);}
-function showStart(){started=false;if(panel.parent)panel.parent.remove(panel);removeGhost();ring.visible=false;gridM.visible=false;addDemo();$('start').hidden=false;$('hint').hidden=true;save();refreshStart();}
+function showStart(){started=false;if(panel.parent)panel.parent.remove(panel);if(miniBtn.parent)miniBtn.parent.remove(miniBtn);removeGhost();ring.visible=false;gridM.visible=false;addDemo();$('start').hidden=false;$('hint').hidden=true;save();refreshStart();}
 let xrOK=false, useVR=false;
 function readSave(){try{return JSON.parse(localStorage.getItem(SKEY+place)||'null');}catch(e){return null;}}
 function refreshStart(){
@@ -965,17 +1024,18 @@ addEventListener('pagehide',save);
 
 // ================= 시작 =================
 loadTut(); buildPlace('meadow'); load(); setStepText();
-document.fonts?.load(`40px Jua`).then(()=>{uiDirty=true;bubKey='';for(const p of pets)p.tagKey='';drawUI();}).catch(()=>{});
+document.fonts?.load(`40px Jua`).then(()=>{uiDirty=true;bubKey='';for(const p of pets)p.tagKey='';drawUI();miniDraw(miniTex.userData.c.getContext('2d'));miniTex.needsUpdate=true;}).catch(()=>{});
 // 처음 화면용: 친구가 없으면 구경용 친구 두 마리
 addDemo();
 
-window.__g={placeFloor,startPose,endPose,get pose(){return pose;},get bag(){return bag;},get nature(){return nature;},dig,placeRoof,roofs,get nav(){return nav;},placeWall,addItem,addPet,setTab,throwBall,feed,petAct,st,pets,items,walls,switchPlace,camera,rig,act,aimAt,get tool(){return tool;},set tool(v){tool=v;}};
+window.__g={findPet,foldMenu,get panelMode(){return panelMode;},grabStart,grabEnd,grabs,ctrls,placeFloor,startPose,endPose,get pose(){return pose;},get bag(){return bag;},get nature(){return nature;},dig,placeRoof,roofs,get nav(){return nav;},placeWall,addItem,addPet,setTab,throwBall,feed,petAct,st,pets,items,walls,switchPlace,camera,rig,act,aimAt,get tool(){return tool;},set tool(v){tool=v;}};
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
   rig.updateMatrixWorld(true);
   if(!started&&!vr){yaw+=dt*.06;}
   if(vr)vrInput(dt);else deskMove(dt);
   rig.updateMatrixWorld(true);
+  if(grabs.size)grabUpdate();
   // 조준
   let aim=null;
   if(started){
@@ -985,13 +1045,14 @@ renderer.setAnimationLoop(()=>{
     else if(mouseIn&&!drag?.moved){deskCast();aim=aimAt(deskRay,true);}
   }
   showAim(aim);
-  const hb=aim&&aim.kind==='panel'?uiHit(aim.uv)?.id||null:null; if(hb!==hoverBtn){hoverBtn=hb;uiDirty=true;}
+  const hb=aim&&aim.kind==='panel'&&panel.visible?uiHit(aim.uv)?.id||null:null; if(hb!==hoverBtn){hoverBtn=hb;uiDirty=true;}
   if(!vr)cv.style.cursor=aim&&aim.kind!=='none'?'pointer':'grab';
   if(resetArm>0){resetArm-=dt;if(resetArm<=0)uiDirty=true;}
   for(const p of pets)updatePet(p,dt);
   updateBall(dt); updateShots(dt); updateParts(dt); for(const f of tick)f(dt);
   updatePose(dt); applyNight(); for(const n of nature)if(n.shake>0){n.shake-=dt;n.obj.rotation.z=Math.sin(t*45)*.09*Math.max(0,n.shake)/.4;}
   updateGuide(dt,t); if(started)checkSteps(dt); bgm(dt);
+  if(tab==='map'&&panel.visible){mapT-=dt;if(mapT<=0){mapT=.25;uiDirty=true;}}
   if(uiDirty&&panel.visible)drawUI();
   if(vr&&panel.parent===scene&&panel.position.distanceTo(headPos())>2.2)placeFront();
   vig=Math.max(0,vig-dt*2.5); vigM.visible=vr&&vig>.02; vigM.material.opacity=Math.min(.85,vig);
