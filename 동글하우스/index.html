@@ -195,7 +195,6 @@ function makeWall(type,color){
   return g;
 }
 const walls=new Map(); const pillarG=new THREE.Group(); plot.add(pillarG);
-let roof={type:'none',color:0xff8a8a,obj:null};
 const edgeKey=e=>`${e.o}${e.i}_${e.k}`;
 function edgeAt(x,z){const fx=(x+HALF)/C,fz=(z+HALF)/C,dz=Math.abs(fz-Math.round(fz)),dx=Math.abs(fx-Math.round(fx));
   return dz<dx?{o:'h',i:clamp(Math.floor(fx),0,N-1),k:Math.round(fz)}:{o:'v',i:Math.round(fx),k:clamp(Math.floor(fz),0,N-1)};}
@@ -206,11 +205,11 @@ function placeWall(e,type,color,silent){
   const col=color??old?.color??0xfff3e0, obj=makeWall(type,col), [x,z,ry]=edgePos(e);
   obj.position.set(x,FLOOR,z); obj.rotation.y=ry; plot.add(obj);
   const rec={kind:'wall',key,e,type,color:col,obj}; obj.userData.rec=rec; walls.set(key,rec);
-  rebuildPillars(); if(roof.type!=='none') makeRoof(roof.type,roof.color);
+  rebuildPillars(); buildNav();
   if(!silent){ poof(V1.set(x,FLOOR+1.2,z),8); SFX.pop(); changed(); }
   return true;
 }
-function removeWall(rec){ plot.remove(rec.obj); walls.delete(rec.key); rebuildPillars(); if(roof.type!=='none') makeRoof(roof.type,roof.color); }
+function removeWall(rec){ plot.remove(rec.obj); walls.delete(rec.key); rebuildPillars(); buildNav(); }
 function rebuildPillars(){
   pillarG.clear(); const h=new Map();
   for(const w of walls.values()){ const e=w.e, hh=w.type==='low'?1.0:WALLH;
@@ -218,17 +217,82 @@ function rebuildPillars(){
     for(const p of pts){const k=p.join(); h.set(k,Math.max(h.get(k)||0,hh));} }
   for(const[k,hh]of h){const[i,j]=k.split(',').map(Number),x=-HALF+i*C,z=-HALF+j*C; cyl(.1,hh+.04,mc(0xffffff),pillarG,x,FLOOR+(hh+.04)/2,z); ball(.11,mc(0xffffff),pillarG,x,FLOOR+hh+.04,z);}
 }
-function wallBounds(){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const w of walls.values()){if(w.type==='low')continue;const[x,z,ry]=edgePos(w.e);const hx=ry?0:C/2,hz=ry?C/2:0;a=Math.min(a,x-hx);b=Math.max(b,x+hx);c=Math.min(c,z-hz);d=Math.max(d,z+hz);}return a>b?[-HALF,HALF,-HALF,HALF]:[a,b,c,d];}
-function makeRoof(type,color){
-  if(roof.obj){plot.remove(roof.obj);roof.obj=null;} roof.type=type; roof.color=color; if(type==='none') return;
-  const[a,b,c,d]=wallBounds(), w=b-a+.6, dd=d-c+.6, cx=(a+b)/2, cz=(c+d)/2, g=new THREE.Group(), m=M(color); g.userData.main=[m];
-  g.position.set(cx,FLOOR+WALLH,cz);
-  if(type==='tri'){ mesh(G.cone4r,m,g,0,.8,0,w,1.6,dd);   // 45도 돌린 4각 뿔: 바닥이 한 변 1인 정사각형 → 가로·세로로 늘림
-    const ch=new THREE.Group(); ch.position.set(w*.22,0,0); g.add(ch); box(.36,1.3,.36,mc(0xd98d6b),ch,0,.95,0,.06); box(.46,.12,.46,mc(0xffffff),ch,0,1.62,0,.05); }
-  else { m.side=THREE.DoubleSide; mesh(G.dome,m,g,0,0,0,w/2,1.3,dd/2); ball(.18,mc(0xffd23f),g,0,1.36,0); cyl(.04,.2,mc(0xffffff),g,0,1.25,0); }
-  box(w-.3,.04,dd-.3,mc(0xfff8ec),g,0,.02,0,.01);   // 천장
-  g.userData.rec={kind:'roof'}; roof.obj=g; plot.add(g);
+// ---- 지붕 조각: 칸마다 하나씩 벽 위에 올린다 ----
+const ROOFS={flat:'평평',slope:'비탈',peak:'뾰족',dome:'동글',chim:'굴뚝'};
+const ROOFY=FLOOR+WALLH, RH=.75;
+const roofs=new Map();
+function makeRoofPiece(type,color){
+  const g=new THREE.Group(), m=M(color), S=C-.004; g.userData.main=[m];
+  box(S,type==='flat'?.18:.1,S,type==='flat'||type==='chim'?m:mc(0xfff8ec),g,0,type==='flat'?.09:.05,0,.02);   // 바닥판(안에서 보면 천장)
+  if(type==='slope') mesh(G.wedge,m,g,0,.1,0);
+  if(type==='peak') mesh(G.cone4r,m,g,0,.55,0,S,.9,S);
+  if(type==='dome'){ m.side=THREE.DoubleSide; mesh(G.dome,m,g,0,.1,0,S/2,.55,S/2); ball(.08,mc(0xffd23f),g,0,.68,0); }
+  if(type==='chim'){ box(.4,.9,.4,mc(0xd98d6b),g,.22,.55,.22,.06); box(.5,.1,.5,mc(0xffffff),g,.22,1.02,.22,.04); }
+  return g;
 }
+function placeRoof(i,k,type,ry,color,silent){
+  const key=`${i}_${k}`, old=roofs.get(key);
+  if(old){ if(!silent&&old.type===type&&Math.abs(old.ry-ry)<.01) return false; plot.remove(old.obj); }
+  const col=color??old?.color??0xff8a8a, obj=makeRoofPiece(type,col), [x,z]=cellC(i,k);
+  obj.position.set(x,ROOFY,z); obj.rotation.y=ry; plot.add(obj);
+  const rec={kind:'roof',key,i,k,type,ry,color:col,obj}; obj.userData.rec=rec; roofs.set(key,rec);
+  if(!silent){ poof(V1.set(x,ROOFY+.4,z),8); SFX.pop(); changed(); }
+  return true;
+}
+function removeRoof(rec){ plot.remove(rec.obj); roofs.delete(rec.key); }
+const roofRot=()=>{const q=Math.PI/2,r=Math.round(ghostRot/q)*q;return ((r%(Math.PI*2))+Math.PI*2)%(Math.PI*2);};
+// 지붕 칸 고르기: 위를 가리키면 지붕 높이, 아래를 가리키면 그 바닥 칸 위
+function roofCellHit(r){const o=r.origin,d=r.direction;let t;
+  if(d.y>.02&&o.y<ROOFY)t=(ROOFY-o.y)/d.y; else if(d.y<-.015)t=(FLOOR-o.y)/d.y; else return null;
+  const x=o.x+d.x*t,z=o.z+d.z*t; if(t>30||!inPlot(x,z))return null; const[i,k]=cellOf(x,z); return{i,k,t};}
+
+// ---- 동물 길찾기: 6x6 칸. 벽·창문·낮은 벽은 못 지나가고 문만 지나간다.
+//      벽으로 둘러싼 집이 있으면 집 안 칸에서만, 없으면 나무 바닥(집터) 안에서만 다닌다 ----
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const cellOf=(x,z)=>[clamp(Math.floor((x+HALF)/C),0,N-1),clamp(Math.floor((z+HALF)/C),0,N-1)];
+const cellC=(i,k)=>[-HALF+(i+.5)*C,-HALF+(k+.5)*C];
+const inPlot=(x,z)=>Math.abs(x)<HALF&&Math.abs(z)<HALF;
+const edgeBetween=(i,k,di,dk)=>di===1?`v${i+1}_${k}`:di===-1?`v${i}_${k}`:dk===1?`h${i}_${k+1}`:`h${i}_${k}`;
+let nav={allowed:new Uint8Array(N*N).fill(1),house:false}, navVer=0;
+function buildNav(){
+  // 바깥에서 벽(문 포함)을 넘지 않고 닿는 칸 = 집 밖
+  const out=new Uint8Array(N*N), q=[];
+  for(let i=0;i<N;i++)for(let k=0;k<N;k++){const bd=[];if(i===0)bd.push(`v0_${k}`);if(i===N-1)bd.push(`v${N}_${k}`);if(k===0)bd.push(`h${i}_0`);if(k===N-1)bd.push(`h${i}_${N}`);
+    if(bd.some(e=>!walls.has(e))){out[k*N+i]=1;q.push([i,k]);}}
+  while(q.length){const[i,k]=q.pop();for(const[di,dk]of DIRS){const ni=i+di,nk=k+dk;if(ni<0||nk<0||ni>=N||nk>=N||out[nk*N+ni])continue;if(walls.has(edgeBetween(i,k,di,dk)))continue;out[nk*N+ni]=1;q.push([ni,nk]);}}
+  const allowed=new Uint8Array(N*N); let house=false; for(let j=0;j<N*N;j++){allowed[j]=out[j]?0:1;if(allowed[j])house=true;}
+  if(!house) allowed.fill(1);
+  nav={allowed,house}; navVer++;
+}
+function passable(i,k,di,dk){const w=walls.get(edgeBetween(i,k,di,dk));return !w||w.type==='door';}
+function bfs(si,sk){const prev=new Int16Array(N*N).fill(-2);prev[sk*N+si]=-1;const q=[[si,sk]];
+  while(q.length){const[i,k]=q.shift();for(const[di,dk]of DIRS){const ni=i+di,nk=k+dk;if(ni<0||nk<0||ni>=N||nk>=N)continue;const j=nk*N+ni;if(prev[j]!==-2||!nav.allowed[j]||!passable(i,k,di,dk))continue;prev[j]=k*N+i;q.push([ni,nk]);}}
+  return prev;}
+function canReach(p,x,z){if(!inPlot(x,z))return false;const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),[i,k]=cellOf(x,z);return bfs(si,sk)[k*N+i]!==-2;}
+function navGoal(p,x,z){
+  const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),prev=bfs(si,sk); let best=sk*N+si,bd=1e9;
+  for(let j=0;j<N*N;j++){if(prev[j]===-2)continue;const x0=-HALF+(j%N)*C,z0=-HALF+((j/N)|0)*C,dx=Math.max(x0-x,0,x-x0-C),dz=Math.max(z0-z,0,z-z0-C),d=dx*dx+dz*dz;if(d<bd){bd=d;best=j;}}
+  const pts=[[x,z]]; let j=best;
+  while(prev[j]>=0){const pj=prev[j],ci=j%N,ck=(j/N)|0,pi=pj%N,pk=(pj/N)|0;   // 칸 사이 줄의 가운데(문 자리)를 지나간다
+    pts.push(ci!==pi?[-HALF+Math.max(ci,pi)*C,-HALF+(ck+.5)*C]:[-HALF+(ci+.5)*C,-HALF+Math.max(ck,pk)*C]); j=pj;}
+  pts.reverse(); return {pts,x0:-HALF+(best%N)*C,z0:-HALF+((best/N)|0)*C};
+}
+function navStep(p,x,z,dt,speed,stop=.25){
+  const key=navVer+':'+(inPlot(x,z)?cellOf(x,z).join():'o'+Math.round(x)+','+Math.round(z));
+  if(!p.nav||p.nav.key!==key){p.nav=navGoal(p,x,z);p.nav.key=key;}
+  const pts=p.nav.pts,last=pts[pts.length-1],m=.3;
+  last[0]=clamp(x,p.nav.x0+m,p.nav.x0+C-m); last[1]=clamp(z,p.nav.z0+m,p.nav.z0+C-m);
+  if(pts.length>1){if(!moveToward(p,pts[0][0],pts[0][1],dt,speed,.06))pts.shift();return true;}
+  return moveToward(p,last[0],last[1],dt,speed,stop);
+}
+function relocate(p){
+  const pos=p.v.g.position; let best=0,bd=1e9;
+  for(let j=0;j<N*N;j++){if(!nav.allowed[j])continue;const[x,z]=cellC(j%N,(j/N)|0),d=Math.hypot(x-pos.x,z-pos.z);if(d<bd){bd=d;best=j;}}
+  const[x,z]=cellC(best%N,(best/N)|0); pos.set(x,FLOOR,z); p.nav=null; p.state='idle'; p.timer=.5; p.bed=null;
+  if(ballS.held===p){ballS.held=null;ballS.live=false;ballS.m.position.set(x,FLOOR+.1,z);}
+  poof(V1.set(x,FLOOR+.4,z),8);
+}
+G.wedge=(()=>{const S=C-.004,sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(S,0);sh.lineTo(0,RH);sh.closePath();const g=new THREE.ExtrudeGeometry(sh,{depth:S,bevelEnabled:false});g.rotateY(-Math.PI/2);g.translate(S/2,0,-S/2);return g;})();
 G.cone4r=new THREE.ConeGeometry(Math.SQRT1_2,1,4,1); G.cone4r.rotateY(Math.PI/4);
 
 // ================= 가구 =================
@@ -322,6 +386,7 @@ function addPet(type,o={}){
     state:'idle',timer:1,target:null,onArrive:null,phase:Math.random()*6,blinkT:2,hover:0,patCD:0,tagKey:'',demo:!!o.demo};
   const[fx,fz]=front(1.6); v.g.position.set(o.x??fx,0,o.z??fz); v.g.position.y=floorY(v.g.position.x,v.g.position.z);
   v.g.rotation.y=o.ry??Math.random()*6; v.g.userData.rec={kind:'pet',pet:p}; scene.add(v.g); pets.push(p); setAcc(p);
+  {const q=v.g.position,[ci,ck]=cellOf(q.x,q.z);if(!o.demo&&(!inPlot(q.x,q.z)||!nav.allowed[ck*N+ci]))relocate(p);}
   if(!o.name){poof(V1.copy(v.g.position).setY(v.g.position.y+.4),12);hearts(v.g.position,5);petSound(p);changed();}
   return p;
 }
@@ -329,7 +394,7 @@ function headPos(){camera.getWorldPosition(V3);return V3;}
 function front(d){const h=headPos();camera.getWorldDirection(V2);V2.y=0;V2.normalize();return[h.x+V2.x*d,h.z+V2.z*d];}
 function petCenter(p,out){return out.copy(p.v.g.position).setY(p.v.g.position.y+.45);}
 function addHearts(p,n){const before=lvl(p.hearts);p.hearts+=n;const L=lvl(p.hearts);if(L>before){setAcc(p);SFX.yay();stars(p.v.g.position,10);say(`${p.name}랑 더 친해졌어! 친구 레벨 ${L}이 돼서 ${LVNAME[L]}을 받았어!`,6);}}
-function walkTo(p,x,z,then,run){p.state='walk';p.target=[x,z];p.onArrive=then||null;p.run=!!run;}
+function walkTo(p,x,z,then,run){p.nav=null;p.state='walk';p.target=[x,z];p.onArrive=then||null;p.run=!!run;}
 function petAct(p,kind){
   const pos=p.v.g.position;
   if(kind==='pat'){ if(p.patCD>0) return; p.patCD=.9; p.love=Math.min(100,p.love+15); addHearts(p,1); p.state='happy'; p.timer=1.1; hearts(pos,3); petSound(p); haptic(.4,60); st.stats.patted++; p.hover=2.5; changed(); }
@@ -338,13 +403,13 @@ function feed(p,from){
   SFX.boing(); const f=ball(.08,mc(0xc58b4e),scene,from.x,from.y,from.z); petCenter(p,V2);
   shots.push({m:f,a:from.clone(),b:V2.clone(),t:0,dur:.55,done:()=>{scene.remove(f);p.full=Math.min(100,p.full+40);p.love=Math.min(100,p.love+5);addHearts(p,1);p.state='eat';p.timer=1.6;SFX.munch();hearts(p.v.g.position,2);st.stats.fed++;p.hover=2.5;changed();}});
 }
-function bowlFor(p){let best=null,bd=1e9;for(const it of items)if(it.id==='bowl'&&it.filled){const d=Math.hypot(it.x-p.v.g.position.x,it.z-p.v.g.position.z);if(d<bd){bd=d;best=it;}}return best;}
+function bowlFor(p){let best=null,bd=1e9;for(const it of items)if(it.id==='bowl'&&it.filled&&canReach(p,it.x,it.z)){const d=Math.hypot(it.x-p.v.g.position.x,it.z-p.v.g.position.z);if(d<bd){bd=d;best=it;}}return best;}
 function petThink(p){
   const pos=p.v.g.position, h=headPos(), dPlayer=Math.hypot(h.x-pos.x,h.z-pos.z), r=Math.random();
   if(ballS.free&&ballS.live&&!ballS.held&&ballS.chasers<2){ballS.chasers++;p.state='fetch';return;}
   const bw=p.full<70&&bowlFor(p); if(bw){walkTo(p,bw.x+Math.sin(bw.ry)*.35,bw.z+Math.cos(bw.ry)*.35,()=>{if(bw.filled){bw.filled=false;bw.obj.userData.food.visible=false;p.full=100;p.state='eat';p.timer=2.2;SFX.munch();changed();}});return;}
   if(dPlayer>7||(p.full<30||p.fun<30||p.love<30)&&dPlayer>2.2){const a=Math.random()*6;walkTo(p,h.x+Math.cos(a)*1.3,h.z+Math.sin(a)*1.3);return;}
-  const bed=items.find(i=>i.id==='petbed'&&!pets.some(q=>q!==p&&q.bed===i));
+  const bed=items.find(i=>i.id==='petbed'&&!pets.some(q=>q!==p&&q.bed===i)&&canReach(p,i.x,i.z));
   if(bed&&r<.12){walkTo(p,bed.x,bed.z,()=>{p.state='sleep';p.timer=9+Math.random()*6;p.bed=bed;});return;}
   if(r<.2){p.state='sit';p.timer=2+Math.random()*3;return;}
   const a=Math.random()*6,d=1+Math.random()*3; let x=pos.x+Math.cos(a)*d,z=pos.z+Math.sin(a)*d; const L=Math.hypot(x,z); if(L>ISL-2){x*=(ISL-2)/L;z*=(ISL-2)/L;}
@@ -353,15 +418,16 @@ function petThink(p){
 function updatePet(p,dt){
   const v=p.v,g=v.g,pos=g.position,t=performance.now()/1000;
   p.full=Math.max(0,p.full-dt/5); p.fun=Math.max(0,p.fun-dt/4); p.love=Math.max(0,p.love-dt/6); p.patCD-=dt; p.hover-=dt;
+  if(!p.demo){const[ci,ck]=cellOf(pos.x,pos.z);if(!inPlot(pos.x,pos.z)||!nav.allowed[ck*N+ci])relocate(p);}
   let moving=false;
   if(p.state!=='sleep') p.bed=null;
   if(p.state==='fetch'){
     if(ballS.held&&ballS.held!==p||!ballS.live){p.state='happy';p.timer=.6;}
-    else if(ballS.held===p){const[fx,fz]=front(.9);if(moveToward(p,fx,fz,dt,2.2))moving=true;else{dropBall(p,fx,fz);}}
-    else if(ballS.free){const b=ballS.m.position;if(moveToward(p,b.x,b.z,dt,2.6,.35))moving=true;else{ballS.held=p;ballS.free=false;SFX.click();}}
+    else if(ballS.held===p){const[fx,fz]=front(.9);if(navStep(p,fx,fz,dt,2.2,.3))moving=true;else{const ry=p.v.g.rotation.y;dropBall(p,pos.x+Math.sin(ry)*.3,pos.z+Math.cos(ry)*.3);}}
+    else if(ballS.free){const b=ballS.m.position;if(navStep(p,b.x,b.z,dt,2.6,.3))moving=true;else if(Math.hypot(b.x-pos.x,b.z-pos.z)<.6){ballS.held=p;ballS.free=false;SFX.click();}else ballAway();}
     else{ // 공이 아직 날아가는 중
-      const b=ballS.m.position; moveToward(p,b.x,b.z,dt,1.5,1.5); moving=true;}
-  }else if(p.state==='walk'){ if(moveToward(p,p.target[0],p.target[1],dt,p.run?2.4:1.3)) moving=true; else{const f=p.onArrive;p.state='idle';p.timer=.8+Math.random()*2;p.onArrive=null;if(f)f();} }
+      const b=ballS.m.position; moving=navStep(p,b.x,b.z,dt,1.5,1.0);}
+  }else if(p.state==='walk'){ if(navStep(p,p.target[0],p.target[1],dt,p.run?2.4:1.3)) moving=true; else{const f=p.onArrive;p.state='idle';p.timer=.8+Math.random()*2;p.onArrive=null;if(f)f();} }
   else{ p.timer-=dt; if(p.timer<=0){ if(p.state==='sleep'){p.state='happy';p.timer=.8;} else {p.state='idle';petThink(p);} } }
   // 바닥 높이
   const fy=p.state==='sleep'&&p.bed?p.bed.y+.1:floorY(pos.x,pos.z); pos.y+=(fy-pos.y)*Math.min(1,dt*12);
@@ -422,6 +488,7 @@ function updateBall(dt){
   m.rotation.x+=ballS.vel.z*dt*4; m.rotation.z-=ballS.vel.x*dt*4;
   if(m.position.y<=gy+.01&&Math.hypot(ballS.vel.x,ballS.vel.z)<.4){ballS.flying=false;ballS.free=true;if(!pets.some(p=>p.state==='fetch')){ballS.chasers=0;}}
 }
+function ballAway(){if(!ballS.live)return;ballS.live=false;ballS.free=false;for(const q of pets)if(q.state==='fetch'){q.state='sit';q.timer=1.5;}say('공이 친구들이 못 가는 곳으로 갔어! 친구들은 집 밖에 못 나가. 집 안에서 던져 줘.',5);}
 function dropBall(p,x,z){ballS.held=null;ballS.flying=false;ballS.free=false;ballS.live=false;ballS.m.position.set(x,floorY(x,z)+.1,z);
   p.fun=Math.min(100,p.fun+35);p.love=Math.min(100,p.love+5);addHearts(p,2);p.state='happy';p.timer=1.2;petSound(p);hearts(p.v.g.position,4);st.stats.fetched++;p.hover=2.5;
   for(const q of pets)if(q.state==='fetch'){q.state='idle';q.timer=.5;} say(`${p.name}가 공을 물어 왔어! 또 던져 줄래?`,4); changed();}
@@ -489,7 +556,7 @@ const STEPS=[
  ['{메뉴}에서 [집 짓기] → [벽]을 골라. 나무 바닥의 줄을 가리키고 {눌러} 봐. 벽 4개를 세워 볼까?',()=>[...walls.values()].length>=4],
  ['멋져! 이제 [문]을 골라 벽 자리에 달아 봐. 같은 자리에 놓으면 바뀌어!',()=>[...walls.values()].some(w=>w.type==='door')],
  ['햇빛이 들어오게 [창문]도 달아 보자!',()=>[...walls.values()].some(w=>w.type==='window')],
- ['이제 지붕을 올리자! [세모 지붕]이나 [동글 지붕]을 눌러 봐.',()=>roof.type!=='none'],
+ ['이제 지붕을 직접 올리자! [집 짓기]에서 지붕 조각을 고르고, 벽 위 칸을 가리켜 {눌러} 봐. 4칸을 덮어 볼까?',()=>roofs.size>=4],
  ['집 안을 꾸며 보자! [꾸미기]에서 [침대]를 골라 바닥에 놓아 봐.',()=>items.some(i=>i.id==='bed')],
  ['좋아! 가구를 3개 더 놓아 볼까? {돌리기}로 방향도 바꿀 수 있어.',()=>items.length>=4],
  ['[색칠]에서 좋아하는 색을 고르고, 벽이나 가구를 {눌러} 봐. 알록달록!',()=>st.stats.painted>=1],
@@ -509,12 +576,12 @@ function checkSteps(dt){stepCheckT-=dt;if(stepCheckT>0)return;stepCheckT=.8;if(s
 // ================= 메뉴 판 =================
 const TABS=[['build','집 짓기','#ff9f6b'],['deco','꾸미기','#5aa9ff'],['pet','동물','#f5b82e'],['paint','색칠','#b08cff'],['move','옮기기','#3fbf7f'],['del','지우기','#ff6b81']];
 const PAINT=[0xff8a8a,0xffb36b,0xffe27a,0x9be37a,0x7fd8d0,0x7cb8ff,0xa99bff,0xffa6d6,0xffffff,0xc8a27a,0x8d6e63,0x5c6b7a];
-let tab='build', tool={kind:'wall',type:'wall'}, lastItem='bed', paintC=0x7cb8ff, petAct2='food', ghostRot=0, uiDirty=true, hoverBtn=null, resetArm=0;
+let tab='build', tool={kind:'wall',type:'wall'}, lastBuild=tool, lastItem='bed', paintC=0x7cb8ff, petAct2='food', ghostRot=0, uiDirty=true, hoverBtn=null, resetArm=0;
 const uTex=canvasTex(1024,768), UIW=1024, UIH=768;
 const panel=new THREE.Mesh(new THREE.PlaneGeometry(.34,.255),new THREE.MeshBasicMaterial({map:uTex,transparent:true,depthTest:false}));
 panel.renderOrder=40; let panelMode='wrist';
 let btns=[];
-function setTab(k){tab=k;held&&cancelHeld();if(k==='build')tool={kind:'wall',type:tool.kind==='wall'?tool.type:'wall'};if(k==='deco')tool={kind:'item',id:lastItem};if(k==='pet')tool={kind:'pet',act:petAct2};if(k==='paint')tool={kind:'paint'};if(k==='move')tool={kind:'move'};if(k==='del')tool={kind:'del'};uiDirty=true;}
+function setTab(k){tab=k;held&&cancelHeld();if(k==='build')tool=lastBuild;if(k==='deco')tool={kind:'item',id:lastItem};if(k==='pet')tool={kind:'pet',act:petAct2};if(k==='paint')tool={kind:'paint'};if(k==='move')tool={kind:'move'};if(k==='del')tool={kind:'del'};uiDirty=true;}
 function drawUI(){
   const x=uTex.userData.c.getContext('2d'); btns=[]; x.clearRect(0,0,UIW,UIH);
   const tc=TABS.find(t=>t[0]===tab)[2];
@@ -526,18 +593,18 @@ function drawUI(){
   x.font=`30px ${FONT}`;
   const hint=s=>{x.fillStyle='#7c7398';x.font=`30px ${FONT}`;x.fillText(fmt(s),UIW/2,600);};
   if(tab==='build'){
-    Object.entries(WALLS).forEach(([k,n],i)=>B('w'+k,30+i*245,124,225,170,'#ff9f6b',n,()=>{tool={kind:'wall',type:k};},{on:tool.kind==='wall'&&tool.type===k,icon:(x,cx,cy,on)=>wallIcon(x,k,cx,cy,on)}));
+    Object.entries(WALLS).forEach(([k,n],i)=>B('w'+k,30+i*245,124,225,170,'#ff9f6b',n,()=>{tool={kind:'wall',type:k};lastBuild=tool;},{on:tool.kind==='wall'&&tool.type===k,icon:(x,cx,cy,on)=>wallIcon(x,k,cx,cy,on)}));
     x.fillStyle='#6a5f86';x.font=`32px ${FONT}`;x.textAlign='left';x.fillText('지붕',36,346);x.fillText('장소',36,462);x.textAlign='center';
-    [['none','지붕 없음'],['tri','세모 지붕'],['dome','동글 지붕']].forEach(([k,n],i)=>B('r'+k,140+i*285,310,265,74,'#ff9f6b',n,()=>{makeRoof(k,roof.color);SFX.pop();if(k!=='none'&&roof.obj)poof(roof.obj.position,10);changed();},{on:roof.type===k}));
+    Object.entries(ROOFS).forEach(([k,n],i)=>B('r'+k,140+i*172,310,160,74,'#ff9f6b',n,()=>{tool={kind:'roof',type:k};lastBuild=tool;},{on:tool.kind==='roof'&&tool.type===k,fs:32}));
     Object.entries(PLACES).forEach(([k,P],i)=>B('p'+k,140+i*285,426,265,74,'#5aa9ff',P.name,()=>{if(k!==place)switchPlace(k);},{on:place===k,fs:34}));
-    hint('바닥의 줄을 가리키고 {눌러}요. 같은 자리에 놓으면 바뀌어요');
+    hint('벽은 바닥 줄, 지붕은 벽 위 칸을 가리켜요 · {돌리기}: 방향');
   }
   if(tab==='deco'){
     ITEMS.forEach((it,i)=>{const cx=i%6,cy=Math.floor(i/6);B('i'+it.id,24+cx*164,120+cy*152,152,142,'#5aa9ff',it.name,()=>{tool={kind:'item',id:it.id};lastItem=it.id;},{on:tool.kind==='item'&&tool.id===it.id,fs:it.name.length>4?27:34,icon:(x,X,Y)=>{x.fillStyle=css(it.c);x.beginPath();x.arc(X,Y-4,34,0,7);x.fill();x.lineWidth=5;x.strokeStyle='#fff';x.stroke();}});});
     hint('바닥을 가리키고 {눌러} 놓아요 · {돌리기}로 돌려요');
   }
   if(tab==='pet'){
-    Object.entries(PETS).forEach(([k,P],i)=>B('a'+k,24+i*197,118,185,170,'#f5b82e',P.name,()=>{if(pets.length>=6){say('친구는 6마리까지 함께 살 수 있어!',4);return;}const p=addPet(k);say(`${PETS[k].name} ${p.name}가 왔어! 반갑다고 인사해 줘.`,5);},{icon:(x,X,Y)=>petIcon(x,k,X,Y)}));
+    Object.entries(PETS).forEach(([k,P],i)=>B('a'+k,24+i*197,118,185,170,'#f5b82e',P.name,()=>{if(pets.length>=6){say('친구는 6마리까지 함께 살 수 있어!',4);return;}const p=addPet(k);say(`${PETS[k].name} ${p.name}가 ${nav.house?'집 안에 ':'나무 바닥에 '}왔어! 반갑다고 인사해 줘.`,5);},{icon:(x,X,Y)=>petIcon(x,k,X,Y)}));
     [['food','밥 주기'],['pat','쓰다듬기'],['ball','공 던지기']].forEach(([k,n],i)=>B('k'+k,24+i*330,306,310,88,'#f5b82e',n,()=>{petAct2=k;tool={kind:'pet',act:k};},{on:tool.kind==='pet'&&tool.act===k}));
     pets.forEach((p,i)=>B('c'+i,24+(i%3)*330,410+Math.floor(i/3)*82,310,70,'#ffd98a',`${p.name}  ♥${p.hearts}`,()=>{const h=headPos();walkTo(p,h.x+(Math.random()-.5),h.z+(Math.random()-.5),()=>{p.state='happy';p.timer=1;petSound(p);},true);p.hover=3;},{fs:32}));
     if(!pets.length){x.fillStyle='#7c7398';x.font=`32px ${FONT}`;x.fillText('위에서 친구를 골라 데려와요',UIW/2,470);}
@@ -578,7 +645,6 @@ function uiPress(uv){const b=uiHit(uv);if(!b)return;SFX.click();b.fn();uiDirty=t
 function paintRec(rec,tileMesh){
   const col=paintC;
   if(rec.kind==='tile'){const m=tileMesh||tiles[rec.idx];m.material.color.set(col);rec.color=col;return;}
-  if(rec.kind==='roof'){roof.color=col;roof.obj.userData.main.forEach(m=>m.color.set(col));return;}
   rec.color=col; rec.obj.userData.main.forEach(m=>m.color.set(col));
 }
 
@@ -590,7 +656,7 @@ const ring=mesh(new THREE.TorusGeometry(1,.035,8,48),new THREE.MeshBasicMaterial
 const _box=new THREE.Box3(), _size=new THREE.Vector3();
 function groundHit(r){const o=r.origin,d=r.direction;if(d.y>-.015)return null;let t=(FLOOR-o.y)/d.y,x=o.x+d.x*t,z=o.z+d.z*t;
   if(Math.abs(x)<=HALF&&Math.abs(z)<=HALF&&t<30)return{x,z,y:FLOOR,plot:true,t};t=-o.y/d.y;x=o.x+d.x*t;z=o.z+d.z*t;if(t>30||Math.hypot(x,z)>ISL-.6)return null;return{x,z,y:0,plot:false,t};}
-function pickables(kinds){const a=[];if(kinds.includes('wall'))for(const w of walls.values())a.push(w.obj);if(kinds.includes('item'))for(const i of items)a.push(i.obj);if(kinds.includes('tile'))a.push(...tiles);if(kinds.includes('roof')&&roof.obj)a.push(roof.obj);return a;}
+function pickables(kinds){const a=[];if(kinds.includes('wall'))for(const w of walls.values())a.push(w.obj);if(kinds.includes('item'))for(const i of items)a.push(i.obj);if(kinds.includes('tile'))a.push(...tiles);if(kinds.includes('roof'))for(const r of roofs.values())a.push(r.obj);return a;}
 function objPick(kinds){const h=rc.intersectObjects(pickables(kinds),true);for(const x of h){let o=x.object;while(o&&!o.userData.rec)o=o.parent;if(o&&o.visible!==false&&o!==ghost)return{rec:o.userData.rec,obj:o,dist:x.distance,point:x.point};}return null;}
 function petPick(){let best=null,bd=1e9;for(const p of pets){petCenter(p,V1).sub(rc.ray.origin);const d=V1.length();if(d>18)continue;const ang=V1.angleTo(rc.ray.direction);if(ang<Math.atan(.42/d)+.02&&d<bd){bd=d;best=p;}}return best?{pet:best,dist:bd}:null;}
 function guidePick(){V1.copy(guide.position).sub(rc.ray.origin);const d=V1.length();return V1.angleTo(rc.ray.direction)<Math.atan(.36/d)?d:0;}
@@ -599,6 +665,7 @@ function aimAt(ray,allowPanel){
   if(allowPanel&&panel.visible&&panel.parent){const h=rc.intersectObject(panel)[0];if(h)return{kind:'panel',uv:h.uv,dist:h.distance};}
   if(st.step===0){const d=guidePick();if(d)return{kind:'guide',dist:d};}
   const T=tool;
+  if(T.kind==='roof'){const h=roofCellHit(rc.ray);if(!h)return{kind:'none',dist:4};const ex=roofs.get(`${h.i}_${h.k}`);return{kind:'roofp',i:h.i,k:h.k,ok:!ex||ex.type!==T.type||Math.abs(ex.ry-roofRot())>.01,dist:h.t};}
   if(T.kind==='wall'){const g=groundHit(rc.ray);if(!g||!g.plot)return{kind:'none',dist:g?g.t:4};const e=edgeAt(g.x,g.z);const ex=walls.get(edgeKey(e));return{kind:'wall',e,ok:!ex||ex.type!==T.type,dist:g.t};}
   if(T.kind==='item'||T.kind==='move'&&held){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};return{kind:'place',x:Math.round(g.x*10)/10,z:Math.round(g.z*10)/10,y:g.y,dist:g.t};}
   if(T.kind==='pet'){
@@ -607,7 +674,7 @@ function aimAt(ray,allowPanel){
     if(T.act==='food'){const o=objPick(['item']);if(o&&o.rec.id==='bowl')return{kind:'bowl',rec:o.rec,dist:o.dist,obj:o.obj};}
     const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};
   }
-  const kinds=T.kind==='paint'?['wall','item','tile','roof']:T.kind==='del'?['wall','item']:['item'];
+  const kinds=T.kind==='paint'?['wall','item','tile','roof']:T.kind==='del'?['wall','item','roof']:['item'];
   const o=objPick(kinds); if(o) return{kind:'obj',rec:o.rec,obj:o.obj,dist:o.dist};
   const g=groundHit(rc.ray); return{kind:'none',dist:g?g.t:4};
 }
@@ -617,6 +684,7 @@ function act(a,from,dir){
   if(a.kind==='guide'){st.intro=true;return;}
   const T=tool;
   if(a.kind==='wall'){placeWall(a.e,T.type);return;}
+  if(a.kind==='roofp'){placeRoof(a.i,a.k,T.type,roofRot());return;}
   if(a.kind==='place'){
     if(held){held.x=a.x;held.z=a.z;held.y=a.y;held.ry=ghostRot;held.obj.position.set(a.x,a.y,a.z);held.obj.rotation.y=ghostRot;held.obj.visible=true;poof(held.obj.position,6);SFX.pop();held=null;removeGhost();changed();return;}
     if(items.length>=150){say('물건이 너무 많아요! 몇 개를 지우고 놓아 줘.',4);return;}
@@ -627,7 +695,7 @@ function act(a,from,dir){
   if(a.kind==='obj'){
     const r=a.rec;
     if(T.kind==='paint'){paintRec(r,r.kind==='tile'?a.obj:null);SFX.paint();st.stats.painted++;spawn(TEX.puff,V1.copy(rc.ray.origin).addScaledVector(rc.ray.direction,a.dist),V2.set(0,.3,0),.5,.3);changed();return;}
-    if(T.kind==='del'){_box.setFromObject(r.obj).getCenter(V1);poof(V1,10);SFX.del();if(r.kind==='wall')removeWall(r);else removeItem(r);changed();return;}
+    if(T.kind==='del'){_box.setFromObject(r.obj).getCenter(V1);poof(V1,10);SFX.del();if(r.kind==='wall')removeWall(r);else if(r.kind==='roof')removeRoof(r);else removeItem(r);changed();return;}
     if(T.kind==='move'&&r.kind==='item'){held=r;heldOrig={x:r.x,y:r.y,z:r.z,ry:r.ry};ghostRot=r.ry;SFX.click();return;}
   }
 }
@@ -638,6 +706,8 @@ function showAim(a){
   if(!a||a.kind==='panel'||a.kind==='guide'||a.kind==='none'||a.kind==='throw'){ if(ghost)ghost.visible=false; if(held)held.obj.visible=true; return; }
   if(a.kind==='wall'){const key='w'+tool.type+a.ok;if(key!==ghostKey){removeGhost();ghost=makeWall(tool.type,0xfff3e0);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
     const[x,z,ry]=edgePos(a.e);ghost.position.set(x,FLOOR,z);ghost.rotation.y=ry;ghost.visible=true;return;}
+  if(a.kind==='roofp'){const key='r'+tool.type+a.ok;if(key!==ghostKey){removeGhost();ghost=makeRoofPiece(tool.type,0xff8a8a);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
+    const[x,z]=cellC(a.i,a.k);ghost.position.set(x,ROOFY,z);ghost.rotation.y=roofRot();ghost.visible=true;return;}
   if(a.kind==='place'){
     if(held){held.obj.position.set(a.x,a.y+.04,a.z);held.obj.rotation.y=ghostRot;held.obj.visible=true;return;}
     const key='i'+tool.id;if(key!==ghostKey){removeGhost();ghost=makeItem(tool.id);ghostify(ghost,true);ghostKey=key;scene.add(ghost);}
@@ -650,7 +720,7 @@ function showAim(a){
   ring.material.color.set(tool.kind==='del'?0xff5a7a:tool.kind==='paint'?paintC:tool.kind==='move'?0x3fbf7f:0xffd23f);ring.visible=true;
 }
 function ghostify(o,ok){o.traverse(m=>{if(m.isMesh&&m.material!==shadowMat){m.material=m.material.clone();m.material.transparent=true;m.material.opacity=.5;m.material.depthWrite=false;if(!ok)m.material.color.copy(ghostTint);}});}
-function rotateGhost(dir){if(tool.kind==='item'||held){ghostRot+=dir*Math.PI/4;SFX.click();}}
+function rotateGhost(dir){if(tool.kind==='roof'){ghostRot=roofRot()+dir*Math.PI/2;SFX.click();}else if(tool.kind==='item'||held){ghostRot+=dir*Math.PI/4;SFX.click();}}
 
 // ================= VR 입력 =================
 let vr=false; const ctrls=[]; let activeCtrl=null, panelHost=null;
@@ -714,17 +784,17 @@ function deskMove(dt){rig.rotation.y=yaw;camera.rotation.set(pitch,0,0);
 // ================= 저장 =================
 const SKEY='donggeul-house-v1-', TKEY='donggeul-tut-v1';
 let saveT=0; function changed(){saveT=1;uiDirty=true;}
-function snapshot(){return{walls:[...walls.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),tiles:tiles.map(t=>t.userData.rec.color),roof:[roof.type,roof.color],
+function snapshot(){return{walls:[...walls.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),tiles:tiles.map(t=>t.userData.rec.color),roofs:[...roofs.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),
   items:items.map(i=>[i.id,+i.x.toFixed(2),+i.y.toFixed(2),+i.z.toFixed(2),+i.ry.toFixed(3),i.color,i.filled?1:0]),
   pets:pets.filter(p=>!p.demo).map(p=>({type:p.type,name:p.name,x:+p.v.g.position.x.toFixed(2),z:+p.v.g.position.z.toFixed(2),full:Math.round(p.full),fun:Math.round(p.fun),love:Math.round(p.love),hearts:p.hearts}))};}
 function save(){try{localStorage.setItem(SKEY+place,JSON.stringify(snapshot()));}catch(e){}saveTut();}
 function saveTut(){try{localStorage.setItem(TKEY,JSON.stringify({stars:st.stars,step:st.step,stats:st.stats,intro:st.intro}));}catch(e){}}
 function addDemo(){if(pets.length)return;addPet('dog',{name:'몽이',x:-1.2,z:5.6,full:80,fun:80,love:80,demo:1});addPet('rabbit',{name:'솜이',x:1.2,z:5.4,full:80,fun:80,love:80,demo:1});}
-function clearAll(){for(const w of[...walls.values()])plot.remove(w.obj);walls.clear();rebuildPillars();for(const i of[...items])scene.remove(i.obj);items.length=0;for(const p of pets)scene.remove(p.v.g);pets.length=0;makeRoof('none',0xff8a8a);for(const t of tiles){t.userData.rec.color=TILEC;t.material.color.set(TILEC);}ballS.live=false;ballS.held=null;ballS.m.position.y=-10;held=null;removeGhost();}
+function clearAll(){for(const w of[...walls.values()])plot.remove(w.obj);walls.clear();rebuildPillars();for(const i of[...items])scene.remove(i.obj);items.length=0;for(const p of pets)scene.remove(p.v.g);pets.length=0;for(const r of[...roofs.values()])removeRoof(r);for(const t of tiles){t.userData.rec.color=TILEC;t.material.color.set(TILEC);}ballS.live=false;ballS.held=null;ballS.m.position.y=-10;held=null;removeGhost();buildNav();}
 function load(){
   clearAll(); let d=null; try{d=JSON.parse(localStorage.getItem(SKEY+place)||'null');}catch(e){}
   if(d){(d.walls||[]).forEach(([o,i,k,type,color])=>placeWall({o,i,k},type,color,true));(d.tiles||[]).forEach((c,i)=>{if(tiles[i]){tiles[i].userData.rec.color=c;tiles[i].material.color.set(c);}});
-    if(d.roof)makeRoof(d.roof[0],d.roof[1]);(d.items||[]).forEach(([id,x,y,z,ry,color,f])=>{if(ITEM[id])addItem(id,x,y,z,ry,color,{filled:!!f},true);});(d.pets||[]).forEach(p=>{if(PETS[p.type])addPet(p.type,p);});}
+    (d.roofs||[]).forEach(([i,k,type,ry,color])=>{if(ROOFS[type])placeRoof(i,k,type,ry,color,true);});(d.items||[]).forEach(([id,x,y,z,ry,color,f])=>{if(ITEM[id])addItem(id,x,y,z,ry,color,{filled:!!f},true);});(d.pets||[]).forEach(p=>{if(PETS[p.type])addPet(p.type,p);});}
   uiDirty=true;
 }
 function loadTut(){try{const d=JSON.parse(localStorage.getItem(TKEY)||'null');if(d){Object.assign(st,d);st.stats={fed:0,patted:0,fetched:0,painted:0,...d.stats};}}catch(e){}}
@@ -757,7 +827,7 @@ document.fonts?.load(`40px Jua`).then(()=>{uiDirty=true;bubKey='';for(const p of
 // 처음 화면용: 친구가 없으면 구경용 친구 두 마리
 addDemo();
 
-window.__g={placeWall,addItem,addPet,makeRoof,setTab,throwBall,feed,petAct,st,pets,items,walls,switchPlace,camera,rig,act,aimAt,get tool(){return tool;},set tool(v){tool=v;}};
+window.__g={placeRoof,roofs,get nav(){return nav;},placeWall,addItem,addPet,setTab,throwBall,feed,petAct,st,pets,items,walls,switchPlace,camera,rig,act,aimAt,get tool(){return tool;},set tool(v){tool=v;}};
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
   rig.updateMatrixWorld(true);
