@@ -430,6 +430,12 @@ const PETS={
   panda:{name:'판다',c:0xffffff,c2:0x3b3b4a,ear:0x3b3b4a},
 };
 const NAMES=['몽이','콩이','보리','초코','구름','마루','두부','별이','솜이','호두','라떼','쿠키'];
+// 고양이 꼬리: 뒤로 나왔다가 위로 솟고 끝이 살짝 말린 매끈한 꼬리(끝으로 갈수록 가늘게)
+function catTail(){if(G.catTail)return G.catTail;
+  const cv=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.02,-.12),new THREE.Vector3(0,.12,-.24),new THREE.Vector3(0,.3,-.29),new THREE.Vector3(0,.45,-.24),new THREE.Vector3(0,.5,-.14)]);
+  const T=40,R=10,g=new THREE.TubeGeometry(cv,T,.038,R,false),pa=g.attributes.position,c=new THREE.Vector3(),q=new THREE.Vector3();
+  for(let i=0;i<=T;i++){cv.getPointAt(i/T,c);const k=1-.25*(i/T);for(let j=0;j<=R;j++){const n=i*(R+1)+j;q.fromBufferAttribute(pa,n).sub(c).multiplyScalar(k).add(c);pa.setXYZ(n,q.x,q.y,q.z);}}
+  g.computeVertexNormals();return G.catTail=g;}
 function makePet(type){
   const P=PETS[type], g=new THREE.Group(), body=new THREE.Group(); g.add(body);
   const mB=M(P.c), m2=M(P.c2), blk=mc(0x2b2b38), pink=mc(0xffa3b5), wht=mb(0xffffff), mE=mc(P.ear);
@@ -448,7 +454,7 @@ function makePet(type){
   if(type==='dog'){for(const s of[-1,1]){const p=new THREE.Group();p.position.set(s*.19,.08,0);head.add(p);const e=ball(.085,mE,p,0,-.07,0,.6,1.4,.9);e.rotation.z=s*.35;ears.push(p);}
     ball(.085,m2,head,0,-.07,.19,1.2,.8,.8);ball(.03,blk,head,0,-.035,.265);tail=ball(.06,mB,body,0,.3,-.21,.8,.8,1.5);}
   if(type==='cat'){for(const s of[-1,1]){const p=new THREE.Group();p.position.set(s*.13,.18,0);p.rotation.z=-s*.3;head.add(p);mesh(G.cone,mB,p,0,.05,0,.085,.15,.085);mesh(G.cone,mE,p,0,.04,.03,.05,.1,.03);ears.push(p);}
-    ball(.018,pink,head,0,-.03,.225);tail=new THREE.Group();tail.position.set(0,.18,-.2);body.add(tail);for(let i=0;i<5;i++)ball(.045,i===4?m2:mB,tail,0,i*.06,-i*.03-Math.sin(i*.5)*.04);}
+    ball(.018,pink,head,0,-.03,.225);tail=new THREE.Group();tail.position.set(0,.16,-.13);body.add(tail);mesh(catTail(),mB,tail);ball(.034,m2,tail,0,.5,-.14);ball(.04,mB,tail,0,0,0);}
   if(type==='rabbit'){for(const s of[-1,1]){const p=new THREE.Group();p.position.set(s*.08,.17,0);p.rotation.z=-s*.12;head.add(p);ball(.065,mB,p,0,.17,0,1,2.8,.6);ball(.035,mE,p,0,.17,.03,1,2.6,.4);ears.push(p);}
     ball(.02,pink,head,0,-.03,.225);tail=ball(.075,mb(0xffffff),body,0,.2,-.21);}
   if(type==='chick'){const bk=mesh(G.cone,mc(0xff9f43),head,0,-.04,.24,.045,.1,.045);bk.rotation.x=Math.PI/2;for(let i=-1;i<=1;i++){const p=new THREE.Group();p.position.set(i*.04,.2,0);p.rotation.z=-i*.4;head.add(p);ball(.04,mB,p,0,.04,0,.6,1.5,.6);ears.push(p);}
