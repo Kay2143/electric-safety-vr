@@ -1979,7 +1979,14 @@ function enterPlaza(){ buildTravelWorlds(); stopTravelSnd(); if(world==='fire') 
   if(audioOn) ambBus.gain.setTargetAtTime(0,actx.currentTime,.3); ggReset(); }
 /* ---------- 꽁드리: 출발 광장에서 인사하고, 체험을 고르면 체험의 방으로 데려간다 ---------- */
 const GG={obj:null,bubble:null,btex:null,wingL:null,wingR:null,head:null,beak:null,state:'idle',t:0,home:new THREE.Vector3(1.3,0,1.0),rz0:3.4,rx0:0,done:false,flap:0};
-function ggSay(msg){ if(!GG.bubble) return; const c=GG.btex.image, x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height);
+// 꽁드리 목소리: voice/ 폴더의 녹음 파일(소리 켜짐/꺼짐을 따른다). 소리가 아직 안 켜졌으면 켜지는 순간 들려준다
+const GGV={}, ggVoiceSrc=k=>'voice/gg_'+k+'.mp3';
+function ggVoiceLoad(k){ if(!GGV[k]) GGV[k]=fetch(ggVoiceSrc(k)).then(r=>r.arrayBuffer()).then(b=>actx.decodeAudioData(b)).catch(()=>null); return GGV[k]; }
+['hello_pick','hello_elec','hello_fire','go'].forEach(ggVoiceLoad);
+let ggVoiceNode=null;
+function ggVoice(k){ if(!k) return; if(!audioOn){ GG.pendVoice=k; return; } GG.pendVoice=null;
+  ggVoiceLoad(k).then(buf=>{ if(!buf) return; try{ if(ggVoiceNode) ggVoiceNode.stop(); }catch(e){} const n=actx.createBufferSource(); n.buffer=buf; n.connect(listener.getInput()); n.start(); ggVoiceNode=n; }); }
+function ggSay(msg,voice){ if(!GG.bubble) return; const c=GG.btex.image, x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height);
   x.fillStyle='rgba(13,26,36,.96)'; x.strokeStyle='#ffc928'; x.lineWidth=8; x.beginPath(); x.roundRect(8,8,c.width-16,c.height-60,44); x.fill(); x.stroke();
   x.beginPath(); x.moveTo(c.width/2-30,c.height-56); x.lineTo(c.width/2,c.height-8); x.lineTo(c.width/2+30,c.height-56); x.closePath(); x.fill(); x.stroke();
   x.fillStyle='rgba(13,26,36,1)'; x.fillRect(c.width/2-26,c.height-64,52,12);
@@ -1987,7 +1994,7 @@ function ggSay(msg){ if(!GG.bubble) return; const c=GG.btex.image, x=c.getContex
   x.fillStyle='#f1f5f7'; x.font=`700 46px ${FONT}`; wrap(x,msg,c.width-80).slice(0,3).forEach((l,i)=>x.fillText(l,40,88+i*58));
   GG.btex.needsUpdate=true; GG.bubble.visible=true; wristMsg='꽁드리: '+msg; wristMsgT=4; wristDirty=true;
   if(audioOn){ const t0=actx.currentTime; for(let i=0;i<3;i++) tone(sfxIn,{t:t0+i*0.11,f0:1300+i*180,f1:1900+i*120,dur:.07,peak:.12}); }
-  try{ if(window.speechSynthesis&&!muted){ const v=speechSynthesis.getVoices().find(v=>/^ko/i.test(v.lang)); if(v){ const u=new SpeechSynthesisUtterance(msg); u.voice=v; u.lang=v.lang; u.pitch=1.6; u.rate=1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } } }catch(e){} }
+  ggVoice(voice); }
 function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.15;
   // 원주시 공식 꽁드리 모습: 큰 남색 머리, 빨간 가면 눈 둘레, 노란 부리, 머리 위 빨간 공(X 표시), 노란 몸, 흰 가슴, 엄지척, 굵은 검은 테두리
   const yel=M(0xffe164,{roughness:.75}), red=M(0xea5148,{roughness:.6}), redD=M(0xb8322a,{roughness:.6}), white=M(0xffffff,{roughness:.7}), ink=M(0x1d1d1b,{roughness:.8});
@@ -2028,13 +2035,14 @@ function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.1
   GG.bubble=new THREE.Sprite(new THREE.SpriteMaterial({map:GG.btex,transparent:true,depthWrite:false,toneMapped:false})); GG.bubble.scale.set(1.05,0.52,1); GG.bubble.position.set(-0.25,1.95,0); GG.bubble.renderOrder=6; g.add(GG.bubble);
   GG.obj=g; worlds.arrive.add(g); }
 function ggReset(){ buildGgong(); GG.state='idle'; GG.t=0; GG.done=false; GG.obj.visible=true; GG.obj.position.copy(GG.home); GG.obj.scale.setScalar(1.15); GG.obj.rotation.set(0,-0.5,0);
-  ggSay(PICK?'반가워~ 난 원주 꽁드리야! 오늘은 뭐부터 해 볼래?':MODE==='fire'?'반가워~ 난 원주 꽁드리야! 오늘은 나랑 불 끄는 연습 해 보자!':'반가워~ 난 원주 꽁드리야! 오늘은 나랑 전기 위험 찾으러 가 보자!'); }
+  ggSay(PICK?'반가워~ 난 원주 꽁드리야! 오늘은 뭐부터 해 볼래?':MODE==='fire'?'반가워~ 난 원주 꽁드리야! 오늘은 나랑 불 끄는 연습 해 보자!':'반가워~ 난 원주 꽁드리야! 오늘은 나랑 전기 위험 찾으러 가 보자!',PICK?'hello_pick':MODE==='fire'?'hello_fire':'hello_elec'); }
 // 체험을 고른 뒤: "자 그럼 우리 함께 떠나볼까?" → 꽁드리가 황금 문으로 깡총깡총, 체험자도 따라가고 → 문으로 쏙
 function ggLead(){ if(GG.state==='lead'||fader.on) return; buildGgong(); hidePanel(); GG.state='lead'; GG.t=0; GG.done=false; GG.rz0=rig.position.z; GG.rx0=rig.position.x;
-  ggSay('자 그럼 우리 함께 떠나볼까?'); }
+  ggSay('자 그럼 우리 함께 떠나볼까?','go'); }
 const _gv=new THREE.Vector3(), _gp=new THREE.Vector3(0,0,-3.7);
 const ease=k=>k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
 function updateGgong(dt,t,vr){ if(!GG.obj||!GG.obj.visible) return; const o=GG.obj;
+  if(GG.pendVoice&&audioOn&&GG.state==='idle') ggVoice(GG.pendVoice);
   camera.getWorldPosition(_gv); worlds.arrive.worldToLocal(_gv);
   const faceTo=(x,z,k)=>{ let a=Math.atan2(x-o.position.x,z-o.position.z)-o.rotation.y; a=Math.atan2(Math.sin(a),Math.cos(a)); o.rotation.y+=a*Math.min(1,dt*k); };
   GG.flap=Math.max(0,GG.flap-dt);
