@@ -59,7 +59,7 @@ body.touch .bottom{padding-left:calc(max(16px,env(safe-area-inset-left,0px)) + 1
 body.travel .brand, body.travel .mapcard, body.travel #mission, body.travel #act, body.travel #timer{display:none!important}
 body.fire .brand, body.fire .mapcard, body.fire #mission, body.fire #act, body.fire #timer{display:none!important}
 /* 소방 훈련: 소화기 사용 순서 표, 조준점, 터치 버튼 */
-#pass{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:max(16px,env(safe-area-inset-left,0px));padding:10px 14px;font-size:14px;line-height:1.7;min-width:190px}
+#pass{position:fixed;top:50%;transform:translateY(-50%);left:max(16px,env(safe-area-inset-left,0px));pointer-events:none;padding:10px 14px;font-size:14px;line-height:1.7;min-width:190px}
 #pass b{display:block;font:400 17px var(--display);color:var(--volt);margin-bottom:2px}
 #pass li{list-style:none;color:var(--muted)} #pass ul{margin:0;padding:0}
 #pass li.on{color:var(--ok);font-weight:700} #pass li.on::before{content:'✓ '} #pass li:not(.on)::before{content:'· '}
@@ -1337,7 +1337,9 @@ function placePanel(){
   panel.position.y=_p.y-(renderer.xr.isPresenting?0.12:0);
   panel.lookAt(_p.x,panel.position.y,_p.z); panel.updateMatrixWorld(true);
 }
-function showPanel(mode,hz=null){ if(mode==='fail'&&!(hz&&hz.fails[ui.chosen])) return; if(mode!=='fail') failT=0; ui.mode=mode; ui.hz=hz; ui.hover=null; sayBuf=[]; renderPanel(); const segs=sayBuf; sayBuf=null; sayPanel(segs); panel.visible=true; placePanel(); actBtn.hidden=true; joy.hidden=true; }
+function showPanel(mode,hz=null){ if(mode==='fail'&&!(hz&&hz.fails[ui.chosen])) return; if(mode!=='fail') failT=0; ui.mode=mode; ui.hz=hz; ui.hover=null; sayBuf=[]; renderPanel(); let segs=sayBuf; sayBuf=null;
+  if(world==='fire'&&!(mode==='story'&&/시작/.test(STORY[ui.story]?.cta||''))) segs=[];   // 소방 체험: 시작 버튼이 있는 안내판(훈련 시작·대피 시작)만 읽는다
+  sayPanel(segs); panel.visible=true; placePanel(); actBtn.hidden=true; joy.hidden=true; }
 function hidePanel(){ vStop(true); panel.visible=false; ui.hover=null; joy.hidden=!TOUCH; }
 
 /* ================= HUD ================= */
