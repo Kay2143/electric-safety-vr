@@ -2065,20 +2065,23 @@ function ggSay(msg,voice){ if(!GG.bubble) return; const c=GG.btex.image, x=c.get
   if(audioOn){ const t0=actx.currentTime; for(let i=0;i<3;i++) tone(sfxIn,{t:t0+i*0.11,f0:1300+i*180,f1:1900+i*120,dur:.07,peak:.12}); }
   ggVoice(voice); }
 function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.15;
-  // 원주시 꽁드리 3D 모델 시트(정면·3/4·측면·후면)를 따른 모습: 아주 큰 남색 머리, 두 덩이가 붙은 빨간 가면, 볼록한 흰 눈,
-  // 입 벌린 노란 부리, 머리 위 오른쪽 빨간 공(X 표시), 통통한 노란 몸과 흰 가슴, 아래로 벌린 짧은 날개 팔, 짧은 다리, 뒤쪽 작은 꼬리. 테두리 없는 말랑한 점토 느낌
-  const clay=(c,o={})=>M(c,{roughness:.75,emissive:c,emissiveIntensity:.12,...o});
-  const yel=clay(0xffd94a), red=clay(0xee5444), redD=clay(0xb83a32), white=clay(0xffffff,{roughness:.6,emissiveIntensity:.1}), ink=M(0x0a0a0a,{roughness:.6}), navy=0x163d80;
-  const olM=new THREE.MeshBasicMaterial({color:0x151515,side:THREE.BackSide}), OL=[];
-  const ol=(m,w=0.014)=>{ OL.push([m,w]); return m; };
+  // 원주시 꽁드리 인형 사진을 따른 모습: 가로로 넓은 큰 파란 머리, 얼굴 아래쪽 두 덩이 빨간 가면, 동그란 흰 눈과 큰 눈동자,
+  // 앞으로 나온 입 벌린 노란 부리, 머리 위 빨간 공(X 표시), 통통한 노란 몸과 흰 가슴, 짧은 팔다리, 뒤쪽 작은 꼬리
+  // 실제 꽁드리 인형처럼 반질반질한 플라스틱 느낌, 테두리 없음
+  const clay=(c,o={})=>M(c,{roughness:.33,emissive:c,emissiveIntensity:.1,...o});
+  const yel=clay(0xffd84a), red=clay(0xea6458), redD=clay(0xb8443a), white=clay(0xffffff,{roughness:.3,emissiveIntensity:.12}), ink=M(0x0a0a0a,{roughness:.2}), navy=0x2a40a6;
+  const ol=m=>m;
   const P=(r,mat,x,y,z,par,sx=1,sy=1,sz=1)=>{ const m=sph(r,mat,x,y,z,par); m.scale.set(sx,sy,sz); return m; };
   const _u=new THREE.Vector3(0,1,0), V=(x,y,z)=>new THREE.Vector3(x,y,z);
   const limb=(a,b,r,mat,par,flat=1)=>{ const d=new THREE.Vector3().subVectors(b,a), L=d.length(); const m=P(r,mat,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,par,1,(L/2+r*0.5)/r,flat);
     m.quaternion.setFromUnitVectors(_u,d.normalize()); return m; };
   // 머리 그림: 남색 바탕에 두 덩이 빨간 가면 (공의 앞(+z)은 그림 가로 1/4 지점)
   const fc=cvs(1024,512), fx=fc.getContext('2d'); fx.fillStyle='#'+navy.toString(16).padStart(6,'0'); fx.fillRect(0,0,1024,512);
-  fx.fillStyle='#ec5240'; for(const s of [-1,1]){ fx.beginPath(); fx.ellipse(256+s*44,238,60,60,0,0,Math.PI*2); fx.fill(); }
+  // 가면: 얼굴 아래쪽에 옆으로 넓은 두 타원 (살짝 도드라지게 범프)
+  const bc2=cvs(1024,512), bx=bc2.getContext('2d'); bx.fillStyle='#000'; bx.fillRect(0,0,1024,512);
+  for(const [cx,col] of [[fx,'#ea6458'],[bx,'#fff']]){ cx.fillStyle=col; for(const s of [-1,1]){ cx.beginPath(); cx.ellipse(256+s*66,282,74,70,0,0,Math.PI*2); cx.fill(); } }
   const ftex=new THREE.CanvasTexture(fc); ftex.colorSpace=THREE.SRGBColorSpace; ftex.anisotropy=4;
+  const btex=new THREE.CanvasTexture(bc2);
   // 다리 · 발 (발가락 홈)
   for(const sx of [-1,1]){ ol(P(0.058,yel,sx*0.072,0.085,0,g,1,1.15,1)); const f=ol(P(0.064,yel,sx*0.076,0.03,0.025,g,1.05,0.5,1.3));
     for(const k of [-1,1]){ const gr=new THREE.Mesh(new THREE.BoxGeometry(0.004,0.02,0.03),clay(0xd9b13c)); gr.position.set(k*0.018/1.05,0.02,0.055); f.add(gr); } }
@@ -2091,22 +2094,24 @@ function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.1
     ol(limb(V(0,0,0),V(sx*0.17,-0.06,0.05),0.05,yel,w,0.75)); }
   // 머리
   const head=new THREE.Group(); head.position.y=0.7; g.add(head); GG.head=head;
-  // 공식 그림처럼 모서리가 둥근 네모 머리 (구를 초타원체로 눌러 만듦)
-  const hg=new THREE.SphereGeometry(1,64,48), hp=hg.attributes.position, pw=2.6;
-  for(let i=0;i<hp.count;i++){ const x=hp.getX(i), y=hp.getY(i), z=hp.getZ(i); const k=1/Math.pow(Math.abs(x)**pw+Math.abs(y)**pw+Math.abs(z)**pw,1/pw); hp.setXYZ(i,x*k*0.38,y*k*0.38*0.82,z*k*0.38*0.85); }
+  // 가로로 넓고 모서리가 둥근 큰 머리 (구를 초타원체로 눌러 만듦)
+  const hg=new THREE.SphereGeometry(1,64,48), hp=hg.attributes.position, pw=2.4;
+  for(let i=0;i<hp.count;i++){ const x=hp.getX(i), y=hp.getY(i), z=hp.getZ(i); const k=1/Math.pow(Math.abs(x)**pw+Math.abs(y)**pw+Math.abs(z)**pw,1/pw); hp.setXYZ(i,x*k*0.4,y*k*0.3,z*k*0.35); }
   hg.computeVertexNormals();
-  ol(head.add(new THREE.Mesh(hg,M(0xffffff,{map:ftex,roughness:.7,emissive:0xffffff,emissiveMap:ftex,emissiveIntensity:.12}))).children.at(-1));
-  // 납작한 흰 눈과 살짝 안쪽을 보는 검은 눈동자 (반짝임 점)
-  for(const s of [-1,1]){ const e=ol(P(0.046,white,s*0.054,0.035,0.33,head,0.85,1.15,0.25),0.009);
-    const pu=P(0.022,ink,-s*0.012,-0.004,0.036,e); P(0.007,white,s*0.006,0.009,0.02,pu); }
-  // 부리: 입을 벌린 노란 부리 (빨간 입과 분홍 혀)
-  const beak=ol(P(0.042,yel,0,-0.045,0.33,head,1.2,0.75,0.7),0.01); GG.beak=beak; GG.beakY=-0.045;
-  P(0.024,clay(0x7a1e1e),0,-0.006,0.04,beak,1.3/1.15,0.55/0.72,0.4/0.75); P(0.013,clay(0xf08a8a),0,-0.014,0.045,beak,1.3/1.15,0.45/0.72,0.3/0.75);
+  head.add(new THREE.Mesh(hg,M(0xffffff,{map:ftex,bumpMap:btex,bumpScale:3,roughness:.3,emissive:0xffffff,emissiveMap:ftex,emissiveIntensity:.1})));
+  // 얼굴 위 한 점의 표면 깊이 (눈·부리를 표면에 붙이려고)
+  const hm=new THREE.Mesh(hg), rc=new THREE.Raycaster();
+  const zs=(x,y)=>{ rc.set(V(x,y,2),V(0,0,-1)); const h=rc.intersectObject(hm); return h.length?h[0].point.z:0.33; };
+  // 동그란 흰 눈 + 큰 검은 눈동자 + 반짝임 두 점 (체험자를 똑바로 봄)
+  for(const s of [-1,1]){ const ex=s*0.088, ey=-0.04; const e=P(0.064,white,ex,ey,zs(ex,ey)+0.002,head,1,1,0.22);
+    const pu=P(0.036,ink,-s*0.006,0.002,0.046,e); P(0.011,white,-0.012,0.012,0.03,pu); P(0.006,white,0.012,-0.012,0.031,pu); }
+  // 부리: 앞으로 뾰족 나온 노란 부리, 끝이 살짝 아래, 앞쪽에 벌린 입
+  const by=-0.13, beak=P(0.058,yel,0,by,zs(0,by)-0.004,head,1,1.08,1.35); beak.rotation.x=0.28; GG.beak=beak; GG.beakY=by;
+  P(0.03,clay(0xb07414,{roughness:.6}),0,-0.024,0.046,beak,1,0.7,0.5);
   // 머리 위 빨간 공 (오른쪽으로 살짝 치우침) + X 표시
-  const ball=ol(P(0.11,red,0.06,0.3,-0.01,head));
-  const xm=new THREE.Group(); const n=V(0.45,0.6,0.66).normalize(); xm.position.copy(n).multiplyScalar(0.108); xm.quaternion.setFromUnitVectors(V(0,0,1),n); ball.add(xm);
+  const ball=P(0.1,red,0.05,0.27,-0.02,head);
+  const xm=new THREE.Group(); const n=V(0.45,0.6,0.66).normalize(); xm.position.copy(n).multiplyScalar(0.098); xm.quaternion.setFromUnitVectors(V(0,0,1),n); ball.add(xm);
   for(const a of [0.75,-0.75]){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.012,0.008),redD); b.rotation.z=a; xm.add(b); }
-  for(const [m,w] of OL){ m.geometry.computeBoundingSphere(); const h=new THREE.Mesh(m.geometry,olM); h.scale.setScalar(1+w/m.geometry.boundingSphere.radius); m.add(h); }
   g.scale.setScalar(S); g.traverse(o=>{ if(o.isMesh){ o.castShadow=false; o.receiveShadow=false; } });
   const pl=new THREE.PointLight(0xfff0d0,1.6,4,1.5); pl.position.set(0.4,1.4,0.8); g.add(pl);
   const bc=cvs(640,320); GG.btex=new THREE.CanvasTexture(bc); GG.btex.colorSpace=THREE.SRGBColorSpace;
