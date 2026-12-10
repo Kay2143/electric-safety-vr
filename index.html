@@ -2065,43 +2065,46 @@ function ggSay(msg,voice){ if(!GG.bubble) return; const c=GG.btex.image, x=c.get
   if(audioOn){ const t0=actx.currentTime; for(let i=0;i<3;i++) tone(sfxIn,{t:t0+i*0.11,f0:1300+i*180,f1:1900+i*120,dur:.07,peak:.12}); }
   ggVoice(voice); }
 function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.15;
-  // 원주시 공식 꽁드리 모습: 큰 남색 머리, 빨간 가면 눈 둘레, 노란 부리, 머리 위 빨간 공(X 표시), 노란 몸, 흰 가슴, 엄지척, 굵은 검은 테두리
-  const yel=M(0xffe164,{roughness:.75}), red=M(0xea5148,{roughness:.6}), redD=M(0xb8322a,{roughness:.6}), white=M(0xffffff,{roughness:.7}), ink=M(0x1d1d1b,{roughness:.8});
-  const olM=new THREE.MeshBasicMaterial({color:0x1d1d1b,side:THREE.BackSide});
-  // 타원 공 + 검은 테두리(뒤집은 껍데기)
-  const P=(r,mat,x,y,z,par,sx=1,sy=1,sz=1,w=0.014)=>{ const m=sph(r,mat,x,y,z,par); m.scale.set(sx,sy,sz);
-    const o=new THREE.Mesh(m.geometry,olM); o.scale.set(1+w/(r*sx),1+w/(r*sy),1+w/(r*sz)); m.add(o); return m; };
-  const _u=new THREE.Vector3(0,1,0);
-  const limb=(a,b,r,mat,par)=>{ const d=new THREE.Vector3().subVectors(b,a), L=d.length(); const m=P(r,mat,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,par,1,(L/2+r*0.6)/r,1);
+  // 원주시 꽁드리 3D 모델 시트(정면·3/4·측면·후면)를 따른 모습: 아주 큰 남색 머리, 두 덩이가 붙은 빨간 가면, 볼록한 흰 눈,
+  // 입 벌린 노란 부리, 머리 위 오른쪽 빨간 공(X 표시), 통통한 노란 몸과 흰 가슴, 아래로 벌린 짧은 날개 팔, 짧은 다리, 뒤쪽 작은 꼬리. 테두리 없는 말랑한 점토 느낌
+  const clay=(c,o={})=>M(c,{roughness:.82,...o});
+  const yel=clay(0xf6d25a), red=clay(0xe8564b), redD=clay(0xb83a32), white=clay(0xfbfaf6,{roughness:.55}), ink=M(0x161616,{roughness:.3}), navy=0x2a3966;
+  const P=(r,mat,x,y,z,par,sx=1,sy=1,sz=1)=>{ const m=sph(r,mat,x,y,z,par); m.scale.set(sx,sy,sz); return m; };
+  const _u=new THREE.Vector3(0,1,0), V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const limb=(a,b,r,mat,par,flat=1)=>{ const d=new THREE.Vector3().subVectors(b,a), L=d.length(); const m=P(r,mat,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,par,1,(L/2+r*0.5)/r,flat);
     m.quaternion.setFromUnitVectors(_u,d.normalize()); return m; };
-  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
-  // 얼굴 그림(가면·눈)을 머리 공에 입힌다. 공의 앞(+z)은 그림의 가로 1/4 지점
-  const fc=cvs(1024,512), fx=fc.getContext('2d'); fx.fillStyle='#064b8a'; fx.fillRect(0,0,1024,512);
-  fx.fillStyle='#ea5148'; for(const s of [-1,1]){ fx.beginPath(); fx.ellipse(256+s*50,246,60,74,0,0,Math.PI*2); fx.fill(); }
-  for(const s of [-1,1]){ fx.fillStyle='#ffffff'; fx.beginPath(); fx.ellipse(256+s*33,234,27,37,0,0,Math.PI*2); fx.fill();
-    fx.fillStyle='#1d1d1b'; fx.beginPath(); fx.ellipse(256+s*30,234,9,12,0,0,Math.PI*2); fx.fill(); }
+  // 머리 그림: 남색 바탕에 두 덩이 빨간 가면 (공의 앞(+z)은 그림 가로 1/4 지점)
+  const fc=cvs(1024,512), fx=fc.getContext('2d'); fx.fillStyle='#'+navy.toString(16).padStart(6,'0'); fx.fillRect(0,0,1024,512);
+  fx.fillStyle='#e8564b'; for(const s of [-1,1]){ fx.beginPath(); fx.ellipse(256+s*60,262,76,90,0,0,Math.PI*2); fx.fill(); }
   const ftex=new THREE.CanvasTexture(fc); ftex.colorSpace=THREE.SRGBColorSpace; ftex.anisotropy=4;
-  // 몸
-  P(0.17,yel,0,0.21,0,g,1,1.05,0.85);
-  P(0.085,white,0,0.32,0.085,g,1.3,0.5,0.45,0.006);
-  for(const sx of [-1,1]){ P(0.06,yel,sx*0.075,0.07,0,g,1,1.1,1); P(0.065,yel,sx*0.08,0.02,0.03,g,1,0.5,1.35); }
+  // 다리 · 발 (발가락 홈)
+  for(const sx of [-1,1]){ P(0.058,yel,sx*0.072,0.085,0,g,1,1.15,1); const f=P(0.064,yel,sx*0.076,0.03,0.025,g,1.05,0.5,1.3);
+    for(const k of [-1,1]){ const gr=new THREE.Mesh(new THREE.BoxGeometry(0.004,0.02,0.03),clay(0xd9b13c)); gr.position.set(k*0.018/1.05,0.02,0.055); f.add(gr); } }
+  // 몸 · 흰 가슴 · 꼬리
+  P(0.175,yel,0,0.27,0,g,1,0.98,0.9);
+  P(0.1,white,0,0.39,0.1,g,1.25,0.55,0.5);
+  const tail=new THREE.Mesh(new THREE.ConeGeometry(0.06,0.16,20),yel); tail.position.set(0,0.19,-0.19); tail.rotation.x=-2.2; tail.scale.set(1,1,0.6); g.add(tail);
+  // 팔: 어깨에서 아래 바깥으로 벌린 짧은 날개 (손가락 홈)
+  for(const sx of [-1,1]){ const w=new THREE.Group(); w.position.set(sx*0.14,0.36,0.01); g.add(w); if(sx<0) GG.wingL=w; else GG.wingR=w;
+    const arm=limb(V(0,0,0),V(sx*0.2,-0.1,0.03),0.052,yel,w,0.7);
+    const gr=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.004,0.004),clay(0xd9b13c)); gr.position.set(sx*0.17,-0.075,0.055); gr.rotation.z=sx*0.45; w.add(gr); }
   // 머리
-  const head=new THREE.Group(); head.position.y=0.62; g.add(head); GG.head=head;
-  P(0.38,M(0xffffff,{map:ftex,roughness:.7}),0,0,0,head,1,0.71,0.84,0.02);
-  const beak=P(0.06,yel,0,-0.04,0.305,head,1.25,0.85,0.6); GG.beak=beak;
-  const smile=new THREE.Mesh(new THREE.TorusGeometry(0.03,0.005,6,16,Math.PI),ink); smile.rotation.z=Math.PI; smile.position.set(0,0.005,0.058); smile.scale.set(1/1.25,1/0.85,1/0.6); beak.add(smile);
-  const ball=P(0.1,red,0.09,0.27,-0.03,head);
-  const xm=new THREE.Group(); const n=V(0.36,0.57,0.74).normalize(); xm.position.copy(n).multiplyScalar(0.1); xm.quaternion.setFromUnitVectors(V(0,0,1),n); ball.add(xm);
-  for(const a of [0.7,-0.7]){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.012,0.01),redD); b.rotation.z=a; xm.add(b); }
-  // 팔: 오른팔(보는 사람 왼쪽)은 엄지척, 왼팔은 허리에
-  for(const sx of [-1,1]){ const w=new THREE.Group(); w.position.set(sx*0.13,0.28,0.02); g.add(w); if(sx<0) GG.wingL=w; else GG.wingR=w;
-    if(sx<0){ limb(V(0,0,0),V(-0.12,0.1,0.13),0.045,yel,w); P(0.06,yel,-0.12,0.1,0.14,w,1,1,0.9);
-      P(0.024,yel,-0.12,0.17,0.15,w,1,1.7,1,0.01); }
-    else { limb(V(0,0,0),V(0.09,-0.05,0),0.042,yel,w); limb(V(0.09,-0.05,0),V(0.03,-0.13,0.04),0.04,yel,w); P(0.045,yel,0.03,-0.13,0.04,w); } }
+  const head=new THREE.Group(); head.position.y=0.74; g.add(head); GG.head=head;
+  P(0.38,M(0xffffff,{map:ftex,roughness:.82}),0,0,0,head,1,0.8,0.88);
+  // 볼록한 흰 눈과 안쪽으로 모인 검은 눈동자
+  for(const s of [-1,1]){ const e=P(0.07,white,s*0.085,0.02,0.305,head,1,1.1,0.75);
+    P(0.022,ink,-s*0.014,0.004,0.062,e,1/1,1/1.1,1/0.75); }
+  // 부리: 입을 벌린 노란 부리 (빨간 입과 분홍 혀)
+  const beak=P(0.055,yel,0,-0.1,0.305,head,1.15,0.72,0.75); GG.beak=beak; GG.beakY=-0.1;
+  P(0.028,clay(0x7a1e1e),0,-0.006,0.05,beak,1.3/1.15,0.55/0.72,0.4/0.75); P(0.016,clay(0xf08a8a),0,-0.016,0.056,beak,1.3/1.15,0.45/0.72,0.3/0.75);
+  // 머리 위 빨간 공 (오른쪽으로 살짝 치우침) + X 표시
+  const ball=P(0.115,red,0.12,0.3,-0.02,head);
+  const xm=new THREE.Group(); const n=V(0.45,0.6,0.66).normalize(); xm.position.copy(n).multiplyScalar(0.113); xm.quaternion.setFromUnitVectors(V(0,0,1),n); ball.add(xm);
+  for(const a of [0.75,-0.75]){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.012,0.008),redD); b.rotation.z=a; xm.add(b); }
   g.scale.setScalar(S); g.traverse(o=>{ if(o.isMesh){ o.castShadow=false; o.receiveShadow=false; } });
   const pl=new THREE.PointLight(0xfff0d0,1.6,4,1.5); pl.position.set(0.4,1.4,0.8); g.add(pl);
   const bc=cvs(640,320); GG.btex=new THREE.CanvasTexture(bc); GG.btex.colorSpace=THREE.SRGBColorSpace;
-  GG.bubble=new THREE.Sprite(new THREE.SpriteMaterial({map:GG.btex,transparent:true,depthWrite:false,toneMapped:false})); GG.bubble.scale.set(1.05,0.52,1); GG.bubble.position.set(-0.25,1.95,0); GG.bubble.renderOrder=6; g.add(GG.bubble);
+  GG.bubble=new THREE.Sprite(new THREE.SpriteMaterial({map:GG.btex,transparent:true,depthWrite:false,toneMapped:false})); GG.bubble.scale.set(1.05,0.52,1); GG.bubble.position.set(-0.25,2.05,0); GG.bubble.renderOrder=6; g.add(GG.bubble);
   GG.obj=g; worlds.arrive.add(g); }
 function ggReset(){ buildGgong(); GG.state='idle'; GG.t=0; GG.done=false; GG.obj.visible=true; GG.obj.position.copy(GG.home); GG.obj.scale.setScalar(1.15); GG.obj.rotation.set(0,-0.5,0);
   ggSay(PICK?'반가워~ 난 원주 꽁드리야! 오늘은 뭐부터 해 볼래?':MODE==='fire'?'반가워~ 난 원주 꽁드리야! 오늘은 나랑 불 끄는 연습 해 보자!':MODE==='bag'?'반가워~ 난 원주 꽁드리야! 오늘은 나랑 비상가방 싸러 가 보자!':'반가워~ 난 원주 꽁드리야! 오늘은 나랑 전기 위험 찾으러 가 보자!',PICK?'hello_pick':MODE==='fire'?'hello_fire':MODE==='bag'?'hello_bag':'hello_elec'); }
@@ -2116,7 +2119,7 @@ function updateGgong(dt,t,vr){ if(!GG.obj||!GG.obj.visible) return; const o=GG.o
   GG.flap=Math.max(0,GG.flap-dt);
   if(GG.state==='idle'){ o.position.y=Math.abs(Math.sin(t*2.2))*0.03; faceTo(_gv.x,_gv.z,4); GG.head.rotation.z=Math.sin(t*1.3)*0.12; if(Math.random()<dt*0.4) GG.flap=0.5; }
   else if(GG.state==='lead'){ const T=(GG.t+=dt);
-    if(T<1.8){ faceTo(_gv.x,_gv.z,5); o.position.y=Math.abs(Math.sin(T*7))*0.06; GG.flap=0.2; GG.beak.position.y=-0.04+Math.abs(Math.sin(T*18))*0.012; }
+    if(T<1.8){ faceTo(_gv.x,_gv.z,5); o.position.y=Math.abs(Math.sin(T*7))*0.06; GG.flap=0.2; GG.beak.position.y=GG.beakY+Math.abs(Math.sin(T*18))*0.012; }
     else { if(GG.bubble.visible&&T>2.6) GG.bubble.visible=false;
       const k=Math.min(1,(T-1.8)/2.6), e=ease(k); faceTo(_gp.x,_gp.z,8);
       o.position.x=GG.home.x+(_gp.x-GG.home.x)*e; o.position.z=GG.home.z+(_gp.z-GG.home.z)*e; o.position.y=Math.abs(Math.sin((T-1.8)*9))*0.22*(1-k*0.3); GG.flap=0.2;
