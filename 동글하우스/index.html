@@ -1422,7 +1422,7 @@ function doImport(d){noSave=true;for(const k of Object.keys(PLACES)){if(d.saves[
   if(d.tut)localStorage.setItem(TKEY,JSON.stringify(d.tut));history.replaceState(null,'',location.pathname+location.search);location.reload();}
 $('mvOpen').addEventListener('click',()=>{const h=$('mv').hidden;$('mv').hidden=!h;$('mvMsg').textContent='';});
 $('mvClose').addEventListener('click',()=>{$('mv').hidden=true;});
-$('mvMake').addEventListener('click',async()=>{try{const code=await packHouse();const link=HOUSE_URL+'#house='+code;$('mvOut').value=link;$('mvOut').hidden=false;$('mvCopy').hidden=false;$('mvFile').hidden=false;$('mvOut').select();
+$('mvMake').addEventListener('click',async()=>{try{const code=await packHouse();const link=HOUSE_URL+'#house='+code;$('mvOut').value=link;$('mvOut').hidden=false;$('mvCopy').hidden=false;$('mvFile').hidden=window.top!==window;$('mvOut').select();
   $('mvMsg').textContent=`링크를 만들었어요! (${link.length.toLocaleString()}글자) 복사해서 퀘스트로 보내 주세요.`;}catch(e){$('mvMsg').textContent='링크를 만들지 못했어요.';}});
 $('mvCopy').addEventListener('click',async()=>{const t=$('mvOut').value;try{await navigator.clipboard.writeText(t);$('mvMsg').textContent='복사했어요! 메일이나 메신저에 붙여 넣어 보내 주세요.';}catch(e){$('mvOut').select();try{document.execCommand('copy');$('mvMsg').textContent='복사했어요! 메일이나 메신저에 붙여 넣어 보내 주세요.';}catch(e2){$('mvMsg').textContent='위 글자를 길게 눌러(또는 Ctrl+C) 복사해 주세요.';}}});
 $('mvFile').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('mvOut').value],{type:'text/plain'}));a.download='동글동글우리집_집.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);});
