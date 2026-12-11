@@ -1228,6 +1228,16 @@ function layout(ctx,draw){
     text(renderer.xr.isPresenting?'왼손 스틱으로 걷고, 오른손 스틱으로 돌아요. 쥐기 버튼으로 바닥을 가리켜 순간이동해요. 검지 버튼으로 골라요.':TOUCH?'왼쪽 아래 동그라미로 걷고, 화면을 끌어서 둘러봐요. 가까이 가면 [살펴보기] 버튼이 나와요.':'W·A·S·D 또는 방향키로 걷고, 마우스로 끌어서 둘러봐요. 가까이 가서 E 키나 [살펴보기] 버튼을 눌러요.',28,'700','#f1f5f7',42); gap(10);
     text('소리를 켜 두면 아직 못 찾은 위험이 "띠링" 하고 자리를 알려 줘요.',26,'500','#9fb3c1',38); gap(32);
     cta('모험 시작','start');
+  } else if(ui.mode==='tut'&&tut){
+    const T=TUT[tut.exp], rows=T.rows, n=rows.filter(r=>tut.done[r[0]]).length;
+    text('조작 연습 · 메타 퀘스트 3',30,'400','#ffc928',40,DFONT); gap(6);
+    text(`${T.name} 전에 버튼을 눌러 봐요`,46,'400','#f1f5f7',58,DFONT); gap(10);
+    text('컨트롤러를 쥐고 아래 버튼을 하나씩 실제로 눌러 봐요. 누르면 초록색으로 바뀌어요.',28,'500','#c9d6df',40); gap(16);
+    rows.forEach(([k,act,use],i)=>{ const ok=!!tut.done[k], extra=k==='hold'&&!ok&&tut.holdT>0?` (${tut.holdT.toFixed(1)}초)`:''; option(`${act}${extra} → ${use}`,ok?'✓':i,null,ok?'right':null); gap(10); });
+    if(T.tip){ gap(4); text(T.tip,26,'500','#9fb3c1',38); }
+    gap(18);
+    if(n===rows.length) text('잘했어요! 곧 시작해요',34,'700','#38c97a',46);
+    else cta(`건너뛰기 (${n}/${rows.length})`,'tut_skip',true);
   } else if(ui.mode==='story'){
     const s=STORY[ui.story];
     text(s.kicker,30,'400','#ffc928',40,DFONT); gap(6);
@@ -1397,11 +1407,14 @@ function placePanel(){
   panel.position.y=_p.y-(renderer.xr.isPresenting?0.12:0);
   panel.lookAt(_p.x,panel.position.y,_p.z); panel.updateMatrixWorld(true);
 }
-function showPanel(mode,hz=null){ if(mode==='fail'&&!(hz&&hz.fails[ui.chosen])) return; if(mode!=='fail') failT=0; ui.mode=mode; ui.hz=hz; ui.hover=null; sayBuf=[]; renderPanel(); let segs=sayBuf; sayBuf=null;
+function showPanel(mode,hz=null){
+  if(renderer.xr.isPresenting&&!tutPass&&mode!=='tut'){ const exp=tutFor(mode); if(exp){ tut={exp,done:{},holdT:0,allT:0,prev:new Map(),t0:performance.now(),pending:{mode,hz,story:ui.story}}; mode='tut'; hz=null; } }
+  tutPass=false; if(mode!=='tut') tut=null;
+  if(mode==='fail'&&!(hz&&hz.fails[ui.chosen])) return; if(mode!=='fail') failT=0; ui.mode=mode; ui.hz=hz; ui.hover=null; sayBuf=[]; renderPanel(); let segs=sayBuf; sayBuf=null;
   // 꽁드리는 각 체험의 시작 안내판(전기 '모험 시작'·소방 '훈련 시작'·비상가방 '미션 시작')만 읽는다. 나머지 안내판은 읽지 않음(시간이 오래 걸려서)
   if(!(mode==='intro'||(mode==='story'&&(ui.story==='m2intro'||ui.story==='b3mission')))) segs=[];
   sayPanel(segs); panel.visible=true; placePanel(); actBtn.hidden=true; joy.hidden=true; }
-function hidePanel(){ vStop(true); panel.visible=false; ui.hover=null; joy.hidden=!TOUCH; }
+function hidePanel(){ vStop(true); tut=null; panel.visible=false; ui.hover=null; joy.hidden=!TOUCH; }
 
 /* ================= HUD ================= */
 const dotsEl=document.getElementById('dots'), countEl=document.getElementById('count'), roomEl=document.getElementById('room');
@@ -1486,8 +1499,49 @@ function restorePower(){ setLever(true); clunk(); powerUp(); power=true; powerAn
   fixed.breaker=true; updateProgress();
   setTimeout(()=>{ fanfare(); toast('불이 들어왔어요!'); if(world==='house') celebrateHere(CEL.house); },900);
   setTimeout(()=>{ stage=4; scream(); applySolvedVisual(HZ('fan'),false); updateHums(); flash(0xffffff,0.25); showStory('rescue'); haptic(0.8,250); },3200); }
+/* ================= 조작 연습 (VR): 체험을 시작하기 전에 실제 버튼을 눌러 보며 5~10초 연습 ================= */
+// 각 줄: [확인할 입력, 누를 버튼, 체험에서 하는 일]. 코드에서 실제로 쓰는 버튼만 넣는다
+const TUT={
+  elec:{name:'전기안전 체험',rows:[
+    ['ls','왼손 스틱을 밀어 봐요','걷기'],
+    ['rs','오른손 스틱을 옆으로 밀어 봐요','몸 돌리기'],
+    ['trig','검지 버튼(집게손가락)을 당겨 봐요','위험 고르기 · 안내판 누르기'],
+    ['grip','쥐기 버튼(가운뎃손가락)을 쥐어 봐요','바닥을 가리키고 쥐었다 놓으면 순간이동']]},
+  fire:{name:'소방안전 체험',rows:[
+    ['ls','왼손 스틱을 밀어 봐요','걷기'],
+    ['lgrip','왼손 쥐기 버튼을 쥐어 봐요','소화기 들기 (보관함에 손을 대고)'],
+    ['rtrig','오른손 검지 버튼을 당겨 봐요','안전핀 뽑기'],
+    ['rgrip','오른손 쥐기 버튼을 쥐어 봐요','노즐(호스 끝) 잡기'],
+    ['hold','검지 버튼을 1초 꾹 누르고 있어요','소화기 분사하기'],
+    ['by','B 또는 Y 버튼을 눌러 봐요','낮은 자세 (대피할 때)']]},
+  bag:{name:'비상가방 체험',rows:[
+    ['ls','왼손 스틱을 밀어 봐요','걷기'],
+    ['rs','오른손 스틱을 옆으로 밀어 봐요','몸 돌리기'],
+    ['trig','검지 버튼(집게손가락)을 당겨 봐요','물건 고르기 · 안내판 누르기']],
+    tip:'가방 안을 보려면 오른손으로 왼손목 화면을 겨누고 검지 버튼을 당겨요.'},
+};
+let tut=null, tutPass=false;
+function tutFor(mode){ if(mode==='intro') return 'elec'; if(mode==='story'&&ui.story==='m2intro') return 'fire'; if(mode==='story'&&ui.story==='b3mission') return 'bag'; return null; }
+function tutFinish(){ if(!tut) return; const p=tut.pending; tut=null; ui.story=p.story; tutPass=true; showPanel(p.mode,p.hz); }
+function tutPoll(dt){ if(!tut||!panel.visible||ui.mode!=='tut') return; const ses=renderer.xr.getSession(); if(!ses) return;
+  const keys=TUT[tut.exp].rows.map(r=>r[0]); let anyTrig=false, changed=false;
+  const mark=(k,hand)=>{ if(!keys.includes(k)||tut.done[k]) return; tut.done[k]=true; changed=true;
+    if(audioOn) tone(sfxIn,{f0:880,f1:1320,dur:.12,peak:.2}); for(const c of controllers) if(!hand||c.userData.hand===hand) hapticC(c,0.5,70); };
+  for(const src of ses.inputSources){ const gp=src.gamepad; if(!gp) continue; const h=src.handedness, b=gp.buttons||[], a=gp.axes||[];
+    const pv=tut.prev.get(src)||{}, tr=!!b[0]?.pressed, gr=!!b[1]?.pressed, by=!!b[5]?.pressed;
+    let x=a[2]||0, y=a[3]||0; if(Math.hypot(a[0]||0,a[1]||0)>Math.hypot(x,y)){ x=a[0]||0; y=a[1]||0; }
+    if(h==='left'&&Math.hypot(x,y)>0.6) mark('ls',h);
+    if(h==='right'&&Math.abs(x)>0.6) mark('rs',h);
+    if(tr&&!pv.tr){ mark('trig',h); if(h==='right') mark('rtrig',h); }
+    if(gr&&!pv.gr){ mark('grip',h); if(h==='left') mark('lgrip',h); if(h==='right') mark('rgrip',h); }
+    if(by&&!pv.by) mark('by',h);
+    if(tr) anyTrig=true; tut.prev.set(src,{tr,gr,by}); }
+  if(keys.includes('hold')&&!tut.done.hold){ const was=tut.holdT; tut.holdT=anyTrig?tut.holdT+dt:0; if(tut.holdT>=1) mark('hold',null); else if(tut.holdT>0&&frame%8===0||(was>0&&tut.holdT===0)) changed=true; }
+  if(changed) renderPanel();
+  if(keys.every(k=>tut.done[k])){ tut.allT+=dt; if(tut.allT>1.2) tutFinish(); } }
 function showStory(id){ ui.story=id; showPanel('story'); }
 function onAction(key){
+  if(key==='tut_skip'){ if(tut&&performance.now()-tut.t0>1500) tutFinish(); return; }
   if(key==='start'){ started=true; startAudio(); hidePanel(); stage=1; torch.intensity=TORCH_I; guide.visible=true; placeGuide(true); wristDirty=true; }
   else if(key==='close') hidePanel();
   else if(key.startsWith('opt')) answer(+key.slice(3));
@@ -1617,7 +1671,7 @@ function updateVig(dt,vr){ vigFlash=Math.max(0,vigFlash-dt); const tgt=vr?Math.m
   vigA+=(tgt-vigA)*Math.min(1,dt*(tgt>vigA?12:3.5)); vigMat.uniforms.uA.value=vigA; vig.visible=vigA>0.01; vigT=0; }
 // 걸을 수 없는 때(안내판이 떠 있음·출발 광장·탈것 이동 중) 스틱을 밀면 이유를 알려 준다
 let stickHintT=0;
-function stickHint(dt){ stickHintT=Math.max(0,stickHintT-dt); const ses=renderer.xr.getSession(); if(!ses||stickHintT>0||fader.on) return;
+function stickHint(dt){ stickHintT=Math.max(0,stickHintT-dt); const ses=renderer.xr.getSession(); if(!ses||stickHintT>0||fader.on||(panel.visible&&ui.mode==='tut')) return;
   let m=0; for(const src of ses.inputSources){ const a=src.gamepad?.axes; if(a) m=Math.max(m,Math.abs(a[3]||0),src.handedness==='right'?0:Math.abs(a[2]||0)); }
   if(m<0.6) return; let msg=null;
   if(panel.visible) msg='안내판의 버튼을 트리거로 눌러 닫으면 걸을 수 있어요';
@@ -1731,7 +1785,7 @@ for(let i=0;i<2;i++){
   c.addEventListener('selectstart',()=>{ if(window.__bonusOn) return; try{ startAudio(); }catch(e){} if(performance.now()-lastPanelAct<350) return; castFromController(c); let r=pickRay();
     if(r&&r.type==='panel') lastPanelAct=performance.now();
     if(r&&r.type==='ext'&&M2.held) r=null;   // 소화기를 든 채로는 검지 버튼이 '손잡이 쥐기'
-    if(r) activate(r,c); else if(world==='fire') m2Trigger(c,true); else interact(); });
+    if(r) activate(r,c); else if(panel.visible) return; else if(world==='fire') m2Trigger(c,true); else interact(); });
   c.addEventListener('selectend',()=>{ if(window.__bonusOn) return; if(world==='fire') m2Trigger(c,false); });
   // 쥐기 버튼: 손 가까이 잡을 것(소화기·안전핀·노즐·양동이)이 있으면 잡고, 없으면 바닥을 가리키고 떼어 순간이동 (멀미가 적은 이동)
   c.addEventListener('squeezestart',()=>{ if(window.__bonusOn) return; if(m2Grip(c,true)) return; if(started&&!panel.visible&&failT<=0) tele.from=c; });
@@ -1796,7 +1850,7 @@ vrBtn.addEventListener('click',async()=>{
     rig.rotation.y=yaw; camera.rotation.set(0,0,0);
     vrPerf(true);
     await renderer.xr.setSession(s);
-    vrBtn.textContent='VR 나가기'; needPlace=true; attachHands(); wristDirty=true; if(world==='fire') m2Drop();   // 들고 있던 것은 VR 손으로 다시 잡게
+    vrBtn.textContent='VR 나가기'; needPlace=true; attachHands(); wristDirty=true; if(world==='fire') m2Drop(); if(panel.visible&&tutFor(ui.mode)) showPanel(ui.mode,ui.hz);   // 들고 있던 것은 VR 손으로 다시 잡게
     s.addEventListener('end',()=>{ vrBtn.textContent='VR로 들어가기'; if(world==='fire') m2Drop(); yaw=rig.rotation.y; rig.position.y=0; seated=false; camera.position.set(0,EYE,0); detachHands(); vrPerf(false); if(panel.visible) placePanel(); });
   }catch(err){ toast('VR을 시작하지 못했어요. 헤드셋 브라우저에서 이 페이지를 열어 주세요.'); }
 });
@@ -3037,7 +3091,7 @@ function gameLoop(){
   const raw=clock.getDelta(), dt=Math.min(raw,0.05), t=clock.elapsedTime, vr=renderer.xr.isPresenting; frame++;
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real); voiceTick();
-  if(vr){ vrFrames++; pollTrigger(); stickHint(dt); } else vrFrames=0;
+  if(vr){ vrFrames++; pollTrigger(); stickHint(dt); tutPoll(real); } else vrFrames=0;
   updateVig(dt,vr); updateVrTip(real,vr);
   // 비상가방 체험
   if(world==='bag'){
