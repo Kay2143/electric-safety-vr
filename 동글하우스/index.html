@@ -36,6 +36,14 @@ h1{margin:0;font-size:clamp(38px,7vw,56px);line-height:1.05;color:#ff8a5c;font-w
 .mode button[aria-pressed=true]{border-color:#ff8a5c;background:#fff3ea}
 .help{margin:16px 0 0;font-size:15px;color:#7c7398;line-height:1.5}
 #hint{position:fixed;right:10px;top:10px;background:rgba(255,250,240,.9);border-radius:20px;padding:6px 16px;font-size:15px;color:#5b5178;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
+.move{display:block;margin:12px auto 0;border:3px solid #d9d0e6;background:#fff;border-radius:22px;font:inherit;font-size:18px;padding:8px 20px;color:#3b3355;cursor:pointer;min-height:44px}
+.mv{background:#f1f8ff;border-radius:28px;padding:14px 16px 16px;margin-top:10px;text-align:left}
+.mv h2{margin:0 0 4px;font-size:21px;font-weight:400;color:#3a7cc0}.mv p{margin:0 0 8px;font-size:16px;color:#6a5f86;line-height:1.45}
+.mv textarea{width:100%;box-sizing:border-box;height:64px;border:3px solid #cfe2f5;border-radius:16px;padding:8px;font:14px/1.3 monospace;resize:none;color:#3b3355}
+.mv .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.mv .row button,.mv .row label{border:0;border-radius:20px;font:inherit;font-size:17px;padding:9px 16px;cursor:pointer;color:#fff;background:#5aa9ff;box-shadow:0 4px 0 #3a7cc0;min-height:44px;box-sizing:border-box}
+.mv .row .gray{background:#b9b3c9;box-shadow:0 4px 0 #8f88a3}
+.mv .msg{min-height:1.3em;font-size:17px;color:#d1455c;margin:0}
 [hidden]{display:none!important}
 @media(max-width:600px){.sub{font-size:17px}.pl{font-size:16px}}
 </style></head><body>
@@ -52,6 +60,19 @@ h1{margin:0;font-size:clamp(38px,7vw,56px);line-height:1.05;color:#ff8a5c;font-w
     <div class="two" id="pick"><button class="go" id="cont">이어서 하기</button><button class="go" id="fresh">처음부터 하기</button></div>
     <div class="ask" id="ask" hidden><p>정말 처음부터 할까요?</p><small id="askwhat"></small><div class="two"><button class="go" id="yes">네, 처음부터</button><button class="go" id="no">아니요</button></div></div>
     <div class="mode" id="mode" hidden><button id="mVR" aria-pressed="true">VR로 하기</button><button id="mFlat" aria-pressed="false">화면으로 하기</button></div>
+    <button class="move" id="mvOpen">🏠 집 옮기기 (다른 기기로 보내기·받기)</button>
+    <div class="mv" id="mv" hidden>
+      <h2>집 보내기</h2>
+      <p>이 기기에 저장된 세 곳의 집·동물 친구·별을 링크 하나에 담아요. 링크를 메타 퀘스트에 보내서(메일·메신저 등) 퀘스트 브라우저로 열면 집이 옮겨져요.</p>
+      <div class="row"><button id="mvMake">링크 만들기</button><button id="mvCopy" hidden>링크 복사</button><button id="mvFile" class="gray" hidden>파일로 저장</button></div>
+      <textarea id="mvOut" readonly hidden aria-label="집 링크"></textarea>
+      <h2 style="margin-top:12px">집 받기</h2>
+      <p>받은 링크를 붙여 넣거나, 저장한 집 파일을 골라요. 이 기기의 집은 받은 집으로 바뀌어요.</p>
+      <textarea id="mvIn" placeholder="여기에 링크를 붙여 넣기" aria-label="받은 집 링크"></textarea>
+      <div class="row"><button id="mvLoad">붙여 넣은 집 불러오기</button><label class="gray">집 파일 고르기<input type="file" id="mvPick" accept=".txt,.json,text/plain" hidden></label><button id="mvClose" class="gray">닫기</button></div>
+      <p class="msg" id="mvMsg" role="status"></p>
+    </div>
+    <div class="ask" id="mvAsk" hidden><p>받은 집으로 바꿀까요?</p><small id="mvWhat"></small><div class="two"><button class="go" id="mvYes" style="background:#5aa9ff;box-shadow:0 6px 0 #3a7cc0">네, 바꿀래요</button><button class="go" id="mvNo" style="background:#b9b3c9;box-shadow:0 6px 0 #8f88a3">아니요</button></div></div>
     <p class="help" id="help">VR: 왼쪽 스틱 걷기 · 오른쪽 스틱 돌기 · 방아쇠 놓기 · 쥐기 버튼 돌리기 · A/X 메뉴 옮기기<br>화면: WASD 걷기 · 마우스로 끌어 둘러보기 · 클릭 놓기 · Q/E 돌리기 · M 메뉴</p>
   </div>
 </div>
@@ -1332,7 +1353,8 @@ let mapT=0, saveT=0; function changed(){saveT=1;uiDirty=true;}
 function snapshot(){return{walls2:[...walls2.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),floors2:[...floors2.values()].map(t=>[t.i,t.k,t.color]),roofs2:[...roofs2.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),stairs:[...stairs.values()].map(s=>[s.i,s.k,+s.ry.toFixed(3),s.color]),walls:[...walls.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),floors:[...floors.values()].map(t=>[t.i,t.k,t.color]),dug:[...dug],bag,roofs:[...roofs.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),
   items:items.map(i=>[i.id,+i.x.toFixed(2),+i.y.toFixed(2),+i.z.toFixed(2),+i.ry.toFixed(3),i.color,i.filled?1:0]),
   pets:pets.filter(p=>!p.demo).map(p=>({type:p.type,name:p.name,lv:p.lv||0,x:+p.v.g.position.x.toFixed(2),z:+p.v.g.position.z.toFixed(2),full:Math.round(p.full),fun:Math.round(p.fun),love:Math.round(p.love),hearts:p.hearts}))};}
-function save(){try{localStorage.setItem(SKEY+place,JSON.stringify(snapshot()));}catch(e){}saveTut();}
+let noSave=false;
+function save(){if(noSave)return;try{localStorage.setItem(SKEY+place,JSON.stringify(snapshot()));}catch(e){}saveTut();}
 function saveTut(){try{localStorage.setItem(TKEY,JSON.stringify({stars:st.stars,step:st.step,stats:st.stats,intro:st.intro}));}catch(e){}}
 function addDemo(){if(pets.length)return;addPet('dog',{name:'몽이',x:-1.2,z:5.6,full:80,fun:80,love:80,demo:1});addPet('rabbit',{name:'솜이',x:1.2,z:5.4,full:80,fun:80,love:80,demo:1});}
 function clearAll(){for(const w of[...walls2.values()])plot.remove(w.obj);walls2.clear();for(const r of[...roofs2.values()])removeRoof(r);for(const t of[...floors2.values()])plot.remove(t.obj);floors2.clear();for(const s of[...stairs.values()])removeStair(s);playerLv=0;buildLv=0;for(const w of[...walls.values()])plot.remove(w.obj);walls.clear();rebuildPillars();for(const i of[...items])scene.remove(i.obj);items.length=0;for(const p of pets)scene.remove(p.v.g);pets.length=0;for(const r of[...roofs.values()])removeRoof(r);for(const t of[...floors.values()])removeFloor(t);dug=new Set();bag={tree:0,rock:0,flower:0};if(pose){pose=null;rig.position.y=0;}ballS.live=false;ballS.held=null;ballS.m.position.y=-10;held=null;removeGhost();buildNav();}
@@ -1381,6 +1403,34 @@ $('yes').addEventListener('click',()=>{freshStart();startGame();});
 $('no').addEventListener('click',()=>{$('ask').hidden=true;$('pick').hidden=false;});
 $('mVR').addEventListener('click',()=>{useVR=true;refreshStart();});
 $('mFlat').addEventListener('click',()=>{useVR=false;refreshStart();});
+// ---- 집 옮기기: 저장을 링크(#house=…)나 파일로 내보내고 받기 ----
+const HOUSE_URL=location.hostname.endsWith('github.io')?location.origin+location.pathname:'https://kay2143.github.io/electric-safety-vr/%EB%8F%99%EA%B8%80%ED%95%98%EC%9A%B0%EC%8A%A4/';
+const b64u=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode(...u8.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
+const unb64u=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');const s=atob(t);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;};
+async function packHouse(){save();const saves={};for(const k of Object.keys(PLACES)){const v=localStorage.getItem(SKEY+k);if(v)saves[k]=JSON.parse(v);}
+  let tut=null;try{tut=JSON.parse(localStorage.getItem(TKEY)||'null');}catch(e){}
+  const raw=new TextEncoder().encode(JSON.stringify({v:1,saves,tut}));
+  if(window.CompressionStream){const buf=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();return 'z'+b64u(new Uint8Array(buf));}
+  return 'j'+b64u(raw);}
+async function unpackHouse(text){let t=String(text||'').trim();const m=t.match(/house=([A-Za-z0-9_\-]+)/);if(m)t=m[1];t=t.replace(/[^A-Za-z0-9_\-]/g,'');if(t.length<4)throw 0;
+  let u=unb64u(t.slice(1));if(t[0]==='z')u=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());else if(t[0]!=='j')throw 0;
+  const d=JSON.parse(new TextDecoder().decode(u));if(!d||d.v!==1||typeof d.saves!=='object')throw 0;return d;}
+let mvPending=null;
+function houseSummary(d){const parts=[];for(const k of Object.keys(PLACES)){const x=d.saves[k];if(!x)continue;const n=a=>(x[a]||[]).length;parts.push(`${PLACES[k].name}(벽 ${n('walls')+n('walls2')} · 가구 ${n('items')} · 친구 ${n('pets')}마리)`);}return parts.length?parts.join(', '):'빈 집';}
+function askImport(d){mvPending=d;$('mvWhat').textContent=`받은 집: ${houseSummary(d)}. 이 기기에 있던 집은 받은 집으로 바뀌어요.`;$('mv').hidden=true;$('pick').hidden=true;$('mvAsk').hidden=false;$('mvNo').focus();}
+function doImport(d){noSave=true;for(const k of Object.keys(PLACES)){if(d.saves[k])localStorage.setItem(SKEY+k,JSON.stringify(d.saves[k]));else localStorage.removeItem(SKEY+k);}
+  if(d.tut)localStorage.setItem(TKEY,JSON.stringify(d.tut));history.replaceState(null,'',location.pathname+location.search);location.reload();}
+$('mvOpen').addEventListener('click',()=>{const h=$('mv').hidden;$('mv').hidden=!h;$('mvMsg').textContent='';});
+$('mvClose').addEventListener('click',()=>{$('mv').hidden=true;});
+$('mvMake').addEventListener('click',async()=>{try{const code=await packHouse();const link=HOUSE_URL+'#house='+code;$('mvOut').value=link;$('mvOut').hidden=false;$('mvCopy').hidden=false;$('mvFile').hidden=false;$('mvOut').select();
+  $('mvMsg').textContent=`링크를 만들었어요! (${link.length.toLocaleString()}글자) 복사해서 퀘스트로 보내 주세요.`;}catch(e){$('mvMsg').textContent='링크를 만들지 못했어요.';}});
+$('mvCopy').addEventListener('click',async()=>{const t=$('mvOut').value;try{await navigator.clipboard.writeText(t);$('mvMsg').textContent='복사했어요! 메일이나 메신저에 붙여 넣어 보내 주세요.';}catch(e){$('mvOut').select();try{document.execCommand('copy');$('mvMsg').textContent='복사했어요! 메일이나 메신저에 붙여 넣어 보내 주세요.';}catch(e2){$('mvMsg').textContent='위 글자를 길게 눌러(또는 Ctrl+C) 복사해 주세요.';}}});
+$('mvFile').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('mvOut').value],{type:'text/plain'}));a.download='동글동글우리집_집.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);});
+$('mvLoad').addEventListener('click',async()=>{try{askImport(await unpackHouse($('mvIn').value));}catch(e){$('mvMsg').textContent='링크가 맞지 않아요. 처음부터 끝까지 모두 붙여 넣었는지 봐 주세요.';}});
+$('mvPick').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{askImport(await unpackHouse(await f.text()));}catch(err){$('mvMsg').textContent='집 파일이 아니에요.';}});
+$('mvYes').addEventListener('click',()=>{if(mvPending)doImport(mvPending);});
+$('mvNo').addEventListener('click',()=>{mvPending=null;$('mvAsk').hidden=true;$('pick').hidden=false;history.replaceState(null,'',location.pathname+location.search);});
+if(/[#&]house=/.test(location.hash))unpackHouse(location.hash).then(askImport).catch(()=>{$('mv').hidden=false;$('mvMsg').textContent='받은 링크가 잘렸거나 맞지 않아요. 보낸 링크를 다시 확인해 주세요.';history.replaceState(null,'',location.pathname+location.search);});
 (async()=>{try{if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')){xrOK=true;useVR=true;}}catch(e){}refreshStart();})();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(!vr&&panel.parent===camera)placeDeskPanel();});
 addEventListener('visibilitychange',()=>{if(document.hidden)save();});
