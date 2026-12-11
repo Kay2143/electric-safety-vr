@@ -1244,7 +1244,7 @@ function layout(ctx,draw){
         tl(st,28,'500','#e2eaef',40,`${i+1}단계, ${st}`,48); ty+=6; });
       ty+=10; tl(s.tail,28,'700','#ff8a7a',40);
       y=Math.max(y0+ih,ty); gap(32);
-    } else { text(s.body,31,'500','#c9d6df',46); gap(32); }
+    } else { text(s.body,31,'500','#c9d6df',46); gap(s.fam?14:32); if(s.fam){ text(s.fam,33,'700','#ffc928',46); gap(28); } }
     cta(s.cta,s.key);
   } else if(ui.mode==='question'){
     const hz=ui.hz, used=tried[hz.id]||[];
@@ -1330,30 +1330,33 @@ function layout(ctx,draw){
     if(draw){ for(let i=0;i<B3EDU.length;i++){ ctx.fillStyle=i===B3.edu?'#ffc928':'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.arc(CW/2+(i-(B3EDU.length-1)/2)*34,y+8,9,0,7); ctx.fill(); } } y+=34;
     cta(B3.edu<B3EDU.length-1?'다음':'알겠어요!','b3next'); gap(14); if(B3.edu<B3EDU.length-1) cta('교육 건너뛰기','b3skip',true);
   } else if(ui.mode==='b3bag'){
-    const kg=b3Kg(), over=kg>B3_MAXKG+1e-9;
+    const kg=b3Kg(), over=kg>B3_MAXKG+1e-9, left=b3CoreLeft();
     text('비상가방',30,'400','#ffc928',40,DFONT); gap(6);
-    text(`${b3Used()} / ${B3_SLOTS}칸 · ${kg.toFixed(1)} / ${B3_MAXKG.toFixed(1)}kg`,44,'400',over?'#ff6b5a':'#f1f5f7',56,DFONT); gap(6);
-    text(`남은 시간 ${b3Time(B3.timeLeft)}`+(over?' · 너무 무거워요! 무거운 물건을 빼요':''),28,'700',over?'#ffb3a8':'#9fb3c1',40); gap(16);
+    text(`${kg.toFixed(1)} / ${B3_MAXKG.toFixed(1)}kg · 생존 필수품 ${B3CORE.length-left.length}/${B3CORE.length}`,44,'400',over?'#ff6b5a':'#f1f5f7',56,DFONT); gap(6);
+    text(`남은 시간 ${b3Time(B3.timeLeft)} · 우리 가족: ${B3.fam.title}`+(over?' · 너무 무거워요! 무거운 물건을 빼요':''),28,'700',over?'#ffb3a8':'#9fb3c1',40); gap(16);
     if(!B3.bag.length){ text('아직 아무것도 담지 않았어요.',30,'500','#c9d6df',44); gap(14); }
-    B3.bag.forEach((id,i)=>{ const it=B3I[id]; option(`${it.name} · ${it.kg}kg ${it.slots}칸 · 눌러서 빼기`,i,'b3rm_'+id); gap(10); });
+    B3.bag.forEach((id,i)=>{ const it=B3I[id]; option(`${b3Sym(b3Kind(id))} ${it.name} · ${it.kg}kg · 눌러서 빼기`,i,'b3rm_'+id); gap(10); });
     gap(14); cta('계속 챙기기','b3close'); gap(14); cta('지금 바로 대피하기','b3out',true); gap(14); cta('그만하기','b3pause',true);
   } else if(ui.mode==='b3exit'){
-    const kg=b3Kg();
+    const kg=b3Kg(), left=b3CoreLeft();
     text('현관문',30,'400','#ffc928',40,DFONT); gap(6);
     text('이 가방으로 대피할까요?',52,'400','#f1f5f7',64,DFONT); gap(12);
-    text(`가방 ${b3Used()} / ${B3_SLOTS}칸 · ${kg.toFixed(1)} / ${B3_MAXKG.toFixed(1)}kg · 남은 시간 ${b3Time(B3.timeLeft)}`,30,'700',kg>B3_MAXKG?'#ff6b5a':'#c9d6df',44); gap(10);
+    text(`가방 ${kg.toFixed(1)} / ${B3_MAXKG.toFixed(1)}kg · 생존 필수품 ${B3CORE.length-left.length}/${B3CORE.length} · 남은 시간 ${b3Time(B3.timeLeft)}`,30,'700',kg>B3_MAXKG?'#ff6b5a':'#c9d6df',44); gap(10);
     text(B3.bag.length?B3.bag.map(id=>B3I[id].name).join(', '):'가방이 비어 있어요!',28,'500','#9fb3c1',40); gap(24);
     cta('대피 출발!','b3out'); gap(14); cta('더 챙기기','b3close',true);
   } else if(ui.mode==='b3end'){
     const r=B3.result;
     text('비상가방 체험 완료',30,'400','#ffc928',40,DFONT); gap(6);
     ctx.font=`400 84px ${DFONT}`; if(draw){ ctx.textAlign='center'; ctx.textBaseline='top'; for(let i=0;i<3;i++){ ctx.fillStyle=i<r.stars?'#ffc928':'rgba(255,255,255,.15)'; ctx.fillText('★',CW/2+(i-1)*104,y); } ctx.textAlign='left'; } y+=100;
-    text(r.mistakes===0?'완벽해요! 72시간을 거뜬히 버틸 가방이에요':r.mistakes===1?'아깝다! 딱 하나만 아쉬워요':'조금만 더 챙겨 봐요',40,'400','#f1f5f7',54,DFONT); gap(4);
-    text(`가방 ${r.used}칸 · ${r.kg.toFixed(1)}kg · 남은 시간 ${b3Time(r.left)}`,28,'700','#9fb3c1',40); gap(14);
-    B3ITEMS.filter(i=>i.cat==='core').forEach(i=>{ const ok=!r.missing.includes(i); text((ok?'✓ ':'△ ')+i.name+(ok?'':' · '+i.miss),29,'700',ok?'#38c97a':'#ffb3a8',42); });
-    r.unusable.forEach(i=>text(`△ ${i.name} · ${i.bad}`,29,'700','#ffb3a8',42));
-    if(r.over) text(`△ 가방이 너무 무거워요 (${r.kg.toFixed(1)}kg / ${B3_MAXKG}kg)`,29,'700','#ffb3a8',42);
-    if(r.burden.length){ gap(6); text(`· 줄이면 더 가벼워요: ${r.burden.map(i=>i.name).join(', ')}`,27,'500','#c9d6df',40); }
+    text(r.mistakes===0?'완벽해요! 우리 가족이 버틸 수 있는 가방이에요':r.mistakes===1?'아깝다! 딱 하나만 아쉬워요':'조금만 더 생각해서 챙겨 봐요',40,'400','#f1f5f7',54,DFONT); gap(4);
+    text(`가방 ${r.kg.toFixed(1)}kg / ${B3_MAXKG}kg · 남은 시간 ${b3Time(r.left)}`,28,'700','#9fb3c1',40); gap(14);
+    text('생존 필수품',28,'700','#ffc928',40);
+    B3CORE.forEach(c=>{ const got=B3.bag.filter(id=>B3I[id].g===c.g).map(id=>B3I[id].name); text(got.length?`✓ ${c.name}${got.length===1&&got[0]===c.name?'':' · '+got.join(', ')}`:`△ ${c.name} · 안 챙겼어요`,29,'700',got.length?'#38c97a':'#ffb3a8',42); }); gap(8);
+    text(`우리 가족 · ${B3.fam.title}`,28,'700','#ffc928',40);
+    text(r.famOk?`✓ ${B3I[B3.fam.item].name}`:`△ ${B3I[B3.fam.item].name} · ${B3.fam.desc}`,29,'700',r.famOk?'#38c97a':'#ffb3a8',42); gap(8);
+    if(r.bad.length){ text('두고 가면 좋았을 물건',28,'700','#ffc928',40); r.bad.slice(0,4).forEach(i=>text(`✕ ${i.name} · ${i.cat==='fam'?'우리 가족에게는 필요 없어요':i.why}`,27,'500','#ffb3a8',40)); if(r.bad.length>4) text(`그 밖에 ${r.bad.length-4}개`,27,'500','#ffb3a8',40); gap(8); }
+    if(r.over) { text(`△ 가방이 너무 무거워요 (${r.kg.toFixed(1)}kg / ${B3_MAXKG}kg). 메고 뛸 수 있을 만큼만!`,29,'700','#ffb3a8',42); gap(8); }
+    if(r.opt.length) { text(`◎ 무게를 보며 더 챙긴 물건: ${r.opt.map(i=>i.name).join(', ')}`,27,'500','#c9d6df',40); }
     gap(24);
     if(r.mistakes<=1){ text(r.mistakes===0?'만점 보너스! 보너스 게임을 하나 골라요.':'하나만 틀렸으니 보너스 게임을 할 수 있어요!',28,'700','#ffc928',42); gap(10); cta('보너스 게임 고르기','bonus'); gap(14); }
     cta('바로 다시 하기','b3retry'); gap(14); cta(PICK?'처음 화면으로 (체험 고르기)':'처음부터 다시','home',true);
@@ -2630,8 +2633,8 @@ document.getElementById('pinBtn').addEventListener('click',()=>{ startAudio(); m
 /* ================= 비상가방 체험: 지진이 난 밤, 집 안 여러 방을 돌며 제한 시간 안에 비상가방을 싸서 현관으로 대피 ================= */
 const bagScene=new THREE.Scene(); CEL.bag=makeCelebrate(bagScene);
 const bagSolids=[];
-const B3_SEC=180, B3_SLOTS=10, B3_MAXKG=6.0;   // 제한 시간(초) · 가방 칸 · 무게 한도
-const B3={built:false, stage:0, edu:0, items:{}, hit:[], bag:[], timeLeft:B3_SEC, timerOn:false, shakeT:0, near:null, hover:null, result:null, room:null, warned:{}, R:null, normal:[], red:[], hemi:null, rumble:null};
+const B3_SEC=180, B3_MAXKG=6.0, B3_CAPKG=10;   // 제한 시간(초) · 메고 뛸 수 있는 무게 · 평범한 백팩에 들어가는 최대 무게
+const B3={built:false, stage:0, edu:0, items:{}, hit:[], bag:[], timeLeft:B3_SEC, timerOn:false, shakeT:0, near:null, hover:null, result:null, room:null, warned:{}, R:null, normal:[], red:[], hemi:null, rumble:null, fam:null, fb:null, fbT:0};
 // 방 (x0,x1,z0,z1)
 const B3ROOMS=[
   {id:'room',name:'내 방',x0:-6,x1:-1,z0:-4.5,z1:0},
@@ -2641,65 +2644,143 @@ const B3ROOMS=[
   {id:'kitchen',name:'주방',x0:1.5,x1:6,z0:0,z1:4.5},
 ];
 const b3RoomAt=(x,z)=>B3ROOMS.find(r=>x>=r.x0&&x<r.x1&&z>=r.z0&&z<r.z1)||B3ROOMS[0];
-// 물건: cat core(꼭 필요) · opt(있으면 좋음) · trap(함정: unusable 쓸 수 없음 / burden 무겁고 불필요)
+// 꼭 챙길 생존·안전 필수품 (묶음마다 하나 이상)
+const B3CORE=[
+  {g:'water',name:'물'},{g:'food',name:'비상식량'},{g:'aid',name:'응급키트'},{g:'light',name:'불빛'},{g:'whistle',name:'호루라기'},{g:'mask',name:'마스크'}];
+// 우리 가족 상황 (한 판마다 하나를 고른다)
+const B3FAM=[
+  {id:'grandma',title:'할머니와 함께 살아요',desc:'할머니는 매일 혈압약을 드세요.',item:'meds',who:'약을 매일 드시는 할머니'},
+  {id:'glasses',title:'나는 안경을 써요',desc:'안경이 깨지면 앞이 잘 안 보여요.',item:'glasses',who:'안경을 쓰는 사람'},
+  {id:'baby',title:'10개월 동생이 있어요',desc:'동생은 아직 분유를 먹어요.',item:'babybottle',who:'아기'},
+  {id:'pet',title:'강아지 콩이와 살아요',desc:'콩이도 우리 가족이에요.',item:'petfood',who:'반려동물'},
+];
+// 물건 (무게는 비상배낭 워크북의 물품 무게를 따름)
+// cat core: 생존 필수품(g 묶음) · opt: 있으면 좋음(무게가 남으면) · fam: 우리 가족 상황에 따라 필요 · trap: 두고 가요
+// sz: 보이는 크기(m), why: 골랐을 때 알려 주는 까닭
 const B3ITEMS=[
-  {id:'water',name:'생수 1.5L',cat:'core',kg:1.5,slots:2,status:'새 제품',at:[3.2,0.92,4.12],miss:'물이 없으면 수도가 끊긴 뒤 하루만 지나도 목이 말라요.'},
-  {id:'food',name:'비상식량 (에너지바)',cat:'core',kg:0.5,slots:1,status:'유통기한 2027.08',at:[3.0,0.75,1.7],miss:'구호물품이 오기 전까지 먹을 음식이 없었어요.'},
-  {id:'flashlight',name:'손전등',cat:'core',kg:0.2,slots:1,status:'배터리 100%',at:[5.68,0.5,-1.9],miss:'정전된 밤에 길을 비출 불빛이 없었어요.'},
-  {id:'powerbank',name:'보조배터리',cat:'core',kg:0.4,slots:1,status:'충전 완료',at:[-4.0,0.5,-4.15],miss:'휴대폰이 꺼져 가족과 연락이 끊겼어요.'},
-  {id:'meds',name:'상비약',cat:'core',kg:0.2,slots:1,status:'소독약, 밴드, 개인약',at:[-5.62,0.88,2.25],miss:'다쳤을 때 쓸 약과 밴드가 없었어요.'},
-  {id:'whistle',name:'호루라기',cat:'core',kg:0.05,slots:1,status:'구조 신호용',at:[-1.9,1.3,4.36],miss:'갇혔을 때 구조 신호를 보낼 수 없었어요.'},
-  {id:'mask',name:'마스크',cat:'opt',kg:0.1,slots:1,status:'새 제품',at:[-0.72,1.2,-3.8]},
-  {id:'cash',name:'소액 현금',cat:'opt',kg:0.05,slots:1,status:'정전이면 카드 결제가 안 돼요',at:[2.0,0.42,-2.6]},
-  {id:'idmemo',name:'학생증과 연락처 메모',cat:'opt',kg:0.05,slots:1,status:'가족 연락처가 적혀 있어요',at:[-2.95,0.75,-3.92]},
-  {id:'blanket',name:'담요',cat:'opt',kg:0.6,slots:2,status:'보온용',at:[-5.05,0.53,-2.85]},
-  {id:'sneakers',name:'운동화',cat:'opt',kg:0.8,slots:2,status:'유리 조각에서 발 보호',at:[0.9,1.0,4.22]},
-  {id:'laptop',name:'노트북',cat:'trap',trap:'burden',kg:2.0,slots:2,status:'무겁고 충전이 필요해요',at:[-3.35,0.75,-4.12],bad:'노트북은 무겁고 전기가 없으면 쓸 수 없어요.'},
-  {id:'console',name:'게임기',cat:'trap',trap:'burden',kg:1.2,slots:1,status:'전원이 없으면 못 써요',at:[5.68,0.5,-2.9],bad:'게임기는 전기가 없으면 쓸 수 없어요.'},
-  {id:'textbooks',name:'교과서 묶음',cat:'trap',trap:'burden',kg:3.0,slots:3,status:'아주 무거워요',at:[-2.5,0.75,-4.12],bad:'교과서는 3kg이나 돼서 빨리 걷기 어려워요.'},
-  {id:'oldsnack',name:'과자',cat:'trap',trap:'unusable',kg:0.3,slots:1,status:'유통기한 2024.03 (지났어요)',at:[4.2,0.92,4.12],bad:'유통기한이 지난 과자는 먹으면 탈이 날 수 있어요.'},
-  {id:'deadlight',name:'낡은 손전등',cat:'trap',trap:'unusable',kg:0.2,slots:1,status:'배터리 0% (켜지지 않아요)',at:[-5.78,0.865,-1.15],bad:'방전된 손전등은 켜지지 않아요.'},
+  // 내 방
+  {id:'teddy',name:'작은 인형',cat:'opt',kg:0.5,at:[-4.75,0.53,-3.6],sz:0.3,why:'무섭고 불안할 때 마음을 달래 줘요. 마음을 지키는 물건은 딱 하나만 챙겨요.'},
+  {id:'glasses',name:'여분 안경',cat:'fam',kg:0.1,at:[-4.0,0.5,-4.15],sz:0.15,why:'안경이 깨지거나 잃어버리면 대피하기 어려워요. 여분 안경이 있으면 든든해요.'},
+  {id:'tablet',name:'태블릿 PC',cat:'trap',kg:1.0,at:[-3.35,0.75,-4.12],sz:0.26,why:'1kg이나 되고, 정전이 되면 충전할 수 없어요. 연락은 휴대폰으로 해요.'},
+  {id:'album',name:'사진 앨범',cat:'trap',kg:1.0,at:[-2.5,0.75,-4.12],sz:0.3,why:'소중하지만 1kg이나 돼요. 사진은 휴대폰에 담아 두면 가볍게 가져갈 수 있어요.'},
+  {id:'icecard',name:'비상 연락 카드',cat:'opt',kg:0.1,at:[-2.95,0.75,-3.9],sz:0.13,why:'가족 연락처, 혈액형, 만날 장소가 적혀 있어요. 가족과 헤어졌을 때 큰 도움이 돼요.'},
+  {id:'headlamp',name:'헤드랜턴',cat:'core',g:'light',kg:0.7,at:[-5.78,0.865,-1.15],sz:0.18,why:'정전된 밤에 길을 비춰요. 머리에 쓰면 두 손이 자유로워서 더 안전해요.'},
+  {id:'powerbank',name:'보조배터리',cat:'opt',kg:0.5,at:[-5.78,0.415,-1.5],sz:0.16,why:'휴대폰이 꺼지지 않게 해 줘요. 가족에게 연락하고 재난 소식을 볼 수 있어요.'},
+  {id:'blanket',name:'두꺼운 담요',cat:'trap',kg:1.2,at:[-5.3,0.53,-2.75],sz:0.5,why:'따뜻하지만 1.2kg이나 돼요. 보온포(0.4kg)가 같은 일을 훨씬 가볍게 해요.'},
+  // 거실
+  {id:'radio',name:'휴대용 라디오',cat:'opt',kg:0.8,at:[5.68,0.5,-1.9],sz:0.26,why:'정전이 되어도 재난 방송을 들을 수 있어요. 조금 무거우니 무게를 보고 챙겨요.'},
+  {id:'mask',name:'마스크',cat:'core',g:'mask',kg:0.4,at:[-0.72,1.2,-3.8],sz:0.2,why:'무너진 건물의 먼지와 연기를 막아 줘요. 생존 필수품이에요.'},
+  {id:'cash',name:'현금 조금',cat:'opt',kg:0.1,at:[2.0,0.42,-2.6],sz:0.18,why:'정전이 되면 카드를 못 쓸 수 있어요. 아주 가벼우니 챙기면 좋아요.'},
+  {id:'meds',name:'할머니 혈압약과 처방전',cat:'fam',kg:0.1,at:[2.55,0.42,-2.5],sz:0.13,why:'매일 먹어야 하는 약은 하루만 빠져도 위험할 수 있어요. 처방전이 있으면 대피소에서 다시 받을 수 있어요.'},
+  {id:'candle',name:'양초와 라이터',cat:'trap',kg:0.7,at:[5.68,0.5,-2.9],sz:0.18,why:'흔들리거나 넘어지면 불이 날 수 있어 위험해요. 불빛은 헤드랜턴으로!'},
+  {id:'thermal',name:'보온포',cat:'opt',kg:0.4,at:[1.6,0.42,-3.75],sz:0.2,why:'밤에 체온을 지켜 줘요. 담요보다 세 배나 가벼워서 비상가방에 딱이에요.'},
+  {id:'petfood',name:'강아지 사료',cat:'fam',kg:0.5,at:[4.6,0,-0.7],sz:0.35,why:'반려동물도 우리 가족이에요. 대피소에서 먹을 사료를 챙겨 줘요.'},
+  // 욕실
+  {id:'firstaid',name:'응급키트',cat:'core',g:'aid',kg:1.2,at:[-5.62,0.88,2.3],sz:0.26,why:'다쳤을 때 소독하고 밴드를 붙일 수 있어요. 생존 필수품이에요.'},
+  {id:'wetwipes',name:'물티슈',cat:'opt',kg:0.4,at:[-5.62,0.88,1.72],sz:0.22,why:'씻을 물이 부족할 때 손과 얼굴을 닦을 수 있어요.'},
+  {id:'hairdryer',name:'드라이기',cat:'trap',kg:0.7,at:[-5.7,0.8,4.25],sz:0.25,why:'전기가 있어야 쓸 수 있어요. 대피할 때는 필요 없어요.'},
+  // 현관
+  {id:'whistle',name:'호루라기',cat:'core',g:'whistle',kg:0.1,at:[-1.9,1.3,4.36],sz:0.1,why:'건물에 갇혔을 때 목소리보다 멀리 들려요. 가볍고 꼭 필요해요.'},
+  {id:'raincoat',name:'우의',cat:'opt',kg:0.6,at:[0.65,1.0,4.22],sz:0.28,why:'비 오는 날 몸이 젖지 않게 해요. 우산과 달리 두 손이 자유로워요.'},
+  {id:'gloves',name:'장갑',cat:'opt',kg:0.2,at:[1.15,1.0,4.22],sz:0.24,why:'깨진 유리나 부서진 물건을 만질 때 손을 지켜 줘요.'},
+  {id:'umbrella',name:'우산',cat:'trap',kg:1.0,at:[1.25,0,3.85],sz:0.85,why:'1kg이나 되고 한 손을 계속 써야 해요. 가벼운 우의가 더 좋아요.'},
+  // 주방
+  {id:'water',name:'생수 2병',cat:'core',g:'water',kg:2.0,at:[3.2,0.92,4.12],sz:0.3,why:'물이 가장 먼저예요! 사람은 물 없이 사흘을 버티기 어려워요.'},
+  {id:'cupnoodle',name:'컵라면',cat:'trap',kg:0.5,at:[4.2,0.92,4.12],sz:0.13,why:'뜨거운 물이 있어야 먹을 수 있어요. 바로 먹을 수 있는 비상식량이 좋아요.'},
+  {id:'pot',name:'냄비',cat:'trap',kg:1.0,at:[5.3,0.92,4.12],sz:0.3,why:'무겁고, 대피할 때는 요리하기 어려워요. 냄비는 집에 두는 비축품이에요.'},
+  {id:'knife',name:'과도',cat:'trap',kg:0.5,at:[2.75,0.92,4.12],sz:0.24,why:'뛰다가 넘어지면 크게 다칠 수 있어요. 칼은 가방에 넣지 않아요.'},
+  {id:'babybottle',name:'분유와 젖병',cat:'fam',kg:0.8,at:[3.7,0.92,4.12],sz:0.2,why:'아기는 어른과 같은 음식을 먹을 수 없어요. 분유와 젖병이 꼭 필요해요.'},
+  {id:'ziplock',name:'지퍼백',cat:'opt',kg:0.1,at:[4.75,0.92,4.12],sz:0.2,why:'휴대폰과 약이 비에 젖지 않게 지켜 줘요. 아주 가벼워요.'},
+  {id:'ricebag',name:'쌀 1kg',cat:'trap',kg:1.0,at:[2.0,0,3.9],sz:0.4,why:'밥을 지을 수 없어서 바로 먹을 수 없어요. 쌀은 집에 두는 비축품이에요.'},
+  {id:'tuna',name:'참치 캔',cat:'core',g:'food',kg:0.3,at:[2.95,0.75,1.5],sz:0.1,why:'따개 없이 열 수 있는 캔이라 바로 먹을 수 있어요. 단백질도 많아요.'},
+  {id:'chocobar',name:'초코바',cat:'core',g:'food',kg:0.4,at:[3.5,0.75,1.9],sz:0.18,why:'바로 먹을 수 있고 가벼워요. 힘이 날 열량도 많아요.'},
+  {id:'ricebox',name:'즉석밥',cat:'core',g:'food',kg:0.5,at:[2.75,0.75,1.95],sz:0.16,why:'데우지 않아도 먹을 수 있는 비상식량이에요.'},
 ];
 const B3I=Object.fromEntries(B3ITEMS.map(i=>[i.id,i]));
-// 시작 전 교육 (꽁드리가 읽어 준다)
+// 시작 전 교육
 const B3EDU=[
   {kicker:'재난 안전 교육 1',title:'지진이 나면 이렇게!',body:'흔들리는 동안에는 튼튼한 탁자 아래로 들어가 머리를 보호해요.\n흔들림이 멈추면 가스와 전기를 끄고, 문을 열어 나갈 길을 만들어요.\n밖으로 나갈 때는 엘리베이터 대신 계단으로, 건물에서 떨어진 넓은 곳(운동장, 공원)으로 가요.'},
-  {kicker:'재난 안전 교육 2',title:'비상가방은 왜 필요할까요?',body:'큰 재난이 나면 구조대와 구호물품이 오기까지 시간이 걸려요. 그동안 스스로 버틸 72시간(3일)을 위해 꼭 필요한 물건을 미리 가방에 싸 두어요.\n비상가방은 현관 가까이 두어서, 대피할 때 바로 들고 나가요.'},
-  {kicker:'재난 안전 교육 3',title:'꼭 챙길 여섯 가지',body:'물, 비상식량, 손전등, 보조배터리, 상비약, 호루라기는 꼭 챙겨요.\n마스크, 소액 현금, 연락처 메모, 담요, 운동화는 자리가 남으면 챙기면 좋아요.'},
-  {kicker:'재난 안전 교육 4',title:'가방 싸는 방법',body:'가방은 메고 뛸 수 있을 만큼 가볍게 싸요. 오늘 가방은 10칸, 6kg까지예요.\n담기 전에 쓸 수 있는지 꼭 확인해요. 배터리가 남았는지, 유통기한이 지나지 않았는지 살펴봐요.\n노트북, 게임기, 교과서처럼 무겁고 전기가 필요한 물건은 두고 가요.'},
+  {kicker:'재난 안전 교육 2',title:'비상가방은 왜 필요할까요?',body:'큰 재난이 나면 구조대와 구호물품이 오기까지 짧게는 하루, 길게는 사흘이 넘게 걸려요.\n그동안 우리 가족이 버틸 물건을 미리 가방에 싸서 현관 가까이 두어요.'},
+  {kicker:'재난 안전 교육 3',title:'가방 쌀 때 기억할 세 가지',body:'무게: 메고 뛸 수 있을 만큼만! 가방을 가득 채우지 않아요.\n순서: 물, 비상식량, 응급키트, 불빛, 호루라기, 마스크 같은 생존 필수품을 먼저 챙기고, 무게가 남으면 나머지를 넣어요.\n우리 가족: 매일 먹는 약, 여분 안경, 아기 분유, 반려동물 사료처럼 우리 가족에게만 필요한 물건도 챙겨요.'},
+  {kicker:'재난 안전 교육 4',title:'오늘 쌀 가방',body:'오늘 가방은 평범한 백팩이에요. 메고 뛸 수 있는 6kg까지만 담아요.\n같은 일을 하는 물건이면 더 가벼운 것을 골라요. 전기가 있어야 쓰는 물건, 다칠 수 있는 물건은 두고 가요.\n물건을 고르면 왜 좋은지, 왜 두고 가야 하는지 바로 알려 줘요.'},
 ];
-STORY.b3mission={kicker:'비상가방 체험',title:'미션: 3분 안에 비상가방을 싸라!',body:'곧 지진이 나요. 흔들림이 멈추면 집 안 여러 방(내 방, 거실, 주방, 욕실, 현관)을 돌며 필요한 물건을 가방에 담고, 현관문으로 대피해요. 물건 가까이 가면 이름과 상태가 보여요.',cta:'미션 시작',key:'b3start'};
+function b3SetFam(id){ B3.fam=B3FAM.find(f=>f.id===id)||B3FAM[0];
+  STORY.b3mission={kicker:'비상가방 체험',title:'미션: 3분 안에 비상가방을 싸라!',body:'곧 지진이 나요. 흔들림이 멈추면 집 안 여러 방을 돌며 비상가방을 싸서 현관문으로 대피해요. 가방은 6kg까지! 물건을 고르면 잘 골랐는지 바로 알려 줘요.',fam:`오늘 우리 가족: ${B3.fam.title}. ${B3.fam.desc}`,cta:'미션 시작',key:'b3start'}; }
+b3SetFam('grandma');
 STORY.b3quake={kicker:'긴급재난문자',title:'지진 발생! 흔들림이 멈췄어요',body:'[행정안전부] 지진이 발생했어요. 낙하물에 주의하고, 비상가방을 챙겨 넓은 곳으로 대피하세요. 정전이 되어 비상등만 켜져 있어요. 3분 안에 가방을 싸서 현관문으로 나가요!',cta:'가방 싸기 시작',key:'b3go'};
 
 /* ---------- 집 만들기 ---------- */
 function b3Model(id){ const g=new THREE.Group(), m=(c,o)=>M(c,o);
   const box=(w,h,d,mat,x=0,y=0,z=0,r=0.006)=>rbox(w,h,d,mat,x,y+h/2,z,g,r);
-  if(id==='water'){ cyl(0.048,0.05,0.26,m(0x9fd4ff,{transparent:true,opacity:.7,roughness:.08}),0,0.13,0,g,20); cyl(0.052,0.052,0.08,m(0x1f78d1),0,0.13,0,g,20); cyl(0.018,0.018,0.03,m(0x1f78d1),0,0.275,0,g,12); }
-  else if(id==='food'){ box(0.16,0.035,0.06,m(0xb8322a)); box(0.17,0.036,0.03,m(0xf0c040),0,0,0); }
-  else if(id==='oldsnack'){ box(0.17,0.2,0.07,m(0xe88a2a,{roughness:.3}),0,0,0,0.02); box(0.12,0.05,0.071,m(0xfff1c0),0,0.08,0); }
-  else if(id==='flashlight'||id==='deadlight'){ const dead=id==='deadlight'; const b=cyl(0.022,0.022,0.17,m(dead?0x6b6b6b:0x202428,{roughness:dead?.9:.4}),0,0.025,0,g,16); b.rotation.z=Math.PI/2;
-    const h=cyl(0.034,0.024,0.05,m(dead?0x8a7a5a:0xf2c230,{metalness:.3,roughness:dead?.9:.3}),0.105,0.035,0,g,16); h.rotation.z=Math.PI/2; }
-  else if(id==='console'){ box(0.22,0.03,0.1,m(0x2b2d42)); cyl(0.016,0.016,0.01,m(0xff4d4d),-0.075,0.033,0,g,12); cyl(0.016,0.016,0.01,m(0x4d9bff),0.075,0.033,0,g,12); box(0.1,0.004,0.07,MAT.blackGlass,0,0.03,0); }
-  else if(id==='cash'){ box(0.16,0.012,0.075,m(0x6fae6a)); box(0.16,0.012,0.075,m(0xd8c56a),0.01,0.012,0.006); }
-  else if(id==='mask'){ box(0.18,0.02,0.11,m(0xf4f6f8,{roughness:.9}),0,0,0,0.01); box(0.19,0.004,0.004,m(0xffffff),0,0.018,0.05); }
-  else if(id==='powerbank'){ box(0.075,0.022,0.14,m(0x2a3f6b,{roughness:.35})); box(0.03,0.004,0.006,emissive(0x5cff8a,2),0,0.022,0.05); }
-  else if(id==='laptop'){ box(0.34,0.02,0.24,MAT.brushed); const s=rbox(0.34,0.22,0.012,MAT.brushed,0,0.13,-0.115,g,0.006); s.rotation.x=-0.25; }
-  else if(id==='textbooks'){ [0x3d6fb3,0xc8553d,0x4c9a5f].forEach((c,i)=>{ const b=box(0.21,0.045,0.28,m(c),0,i*0.046,0); b.rotation.y=(i-1)*0.12; }); }
-  else if(id==='idmemo'){ box(0.09,0.006,0.06,m(0xffffff)); box(0.09,0.007,0.018,m(0x2f6fc0),0,0,-0.02); box(0.1,0.004,0.13,m(0xfff4a8),0.11,0,0); }
-  else if(id==='blanket'){ const c=cvs(64,64), x=c.getContext('2d'); x.fillStyle='#6fa3d8'; x.fillRect(0,0,64,64); x.fillStyle='rgba(255,255,255,.45)'; for(let i=0;i<64;i+=16){ x.fillRect(i,0,6,64); x.fillRect(0,i,64,6); }
-    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; box(0.46,0.12,0.34,m(0xffffff,{map:t,roughness:.95}),0,0,0,0.04); }
-  else if(id==='whistle'){ const w=cyl(0.016,0.016,0.06,m(0xf2c230,{metalness:.4,roughness:.3}),0,0.016,0,g,14); w.rotation.z=Math.PI/2; sph(0.022,m(0xf2c230,{metalness:.4,roughness:.3}),-0.02,0.02,0,g);
+  const C=(rt,rb,h,mat,x=0,y=0,z=0,seg=20)=>cyl(rt,rb,h,mat,x,y+h/2,z,g,seg);
+  const tex=(w,h,fn)=>{ const c=cvs(w,h), x=c.getContext('2d'); fn(x,w,h); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; };
+  const label=(bg,fg,txt,size=40)=>tex(256,128,(x,w,h)=>{ x.fillStyle=bg; x.fillRect(0,0,w,h); x.fillStyle=fg; x.font=`900 ${size}px "Noto Sans KR",sans-serif`; x.textAlign='center'; x.textBaseline='middle'; x.fillText(txt,w/2,h/2); });
+  const cross=bg=>tex(128,128,(x)=>{ x.fillStyle=bg; x.fillRect(0,0,128,128); x.fillStyle='#fff'; x.fillRect(48,22,32,84); x.fillRect(22,48,84,32); });
+  if(id==='water'){ for(const dx of [-0.055,0.055]){ C(0.048,0.05,0.26,m(0x9fd4ff,{transparent:true,opacity:.72,roughness:.08}),dx); C(0.051,0.051,0.08,m(0xffffff,{map:label('#1f78d1','#fff','생수',44)}),dx,0.09); C(0.018,0.018,0.03,m(0x1f78d1),dx,0.26); } }
+  else if(id==='chocobar'){ box(0.17,0.03,0.06,m(0xffffff,{map:label('#5a2d18','#ffd46b','초코바',40)})); }
+  else if(id==='tuna'){ C(0.045,0.045,0.04,m(0xffffff,{map:label('#1d5fa8','#fff','참치',46)})); C(0.046,0.046,0.004,MAT.chrome,0,0.04); }
+  else if(id==='ricebox'){ box(0.15,0.045,0.11,m(0xf7f7f2)); box(0.152,0.004,0.112,m(0xffffff,{map:label('#ffffff','#c0392b','즉석밥',42)}),0,0.045); }
+  else if(id==='firstaid'){ box(0.24,0.14,0.12,m(0xffffff,{map:cross('#d32f2f')}),0,0,0,0.015); box(0.08,0.02,0.02,m(0x333333),0,0.14,0); }
+  else if(id==='headlamp'){ const r=new THREE.Mesh(new THREE.TorusGeometry(0.075,0.012,8,24),m(0x222222)); r.rotation.x=Math.PI/2; r.position.y=0.012; g.add(r); box(0.06,0.045,0.035,m(0xf2c230,{roughness:.3}),0,0,0.075); C(0.017,0.017,0.006,emissive(0xfff6c0,1.2),0,0.022,0.095); g.children.at(-1).rotation.x=Math.PI/2; }
+  else if(id==='whistle'){ const w=cyl(0.016,0.016,0.06,m(0xff8a1f,{roughness:.3}),0,0.016,0,g,14); w.rotation.z=Math.PI/2; sph(0.022,m(0xff8a1f,{roughness:.3}),-0.02,0.02,0,g);
     const r=new THREE.Mesh(new THREE.TorusGeometry(0.018,0.003,6,16),m(0xd03030)); r.position.set(0.04,0.03,0); g.add(r); }
-  else if(id==='sneakers'){ [-0.065,0.065].forEach(x=>{ box(0.1,0.03,0.27,m(0xf4f4f4),x,0,0,0.012); box(0.09,0.06,0.17,m(0xd8433a),x,0.03,0.03,0.02); }); }
-  else if(id==='meds'){ const c=cvs(128,128), x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,128,128); x.fillStyle='#d32f2f'; x.fillRect(48,20,32,88); x.fillRect(20,48,88,32);
-    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; box(0.2,0.11,0.13,m(0xffffff,{map:t}),0,0,0,0.01); }
+  else if(id==='mask'){ for(let i=0;i<3;i++) box(0.17,0.012,0.1,m(0xf4f6f8,{roughness:.9}),i*0.01,i*0.013,i*0.006,0.01); box(0.18,0.003,0.004,m(0xffffff),0,0.04,0.05); }
+  else if(id==='thermal'){ box(0.18,0.03,0.12,m(0xd8dde2,{metalness:.85,roughness:.25}),0,0,0,0.01); box(0.1,0.002,0.05,m(0xffffff,{map:label('#ffffff','#c0392b','보온포',40)}),0,0.03,0); }
+  else if(id==='raincoat'){ box(0.26,0.05,0.18,m(0xffd23a,{roughness:.4}),0,0,0,0.02); box(0.1,0.03,0.08,m(0xffd23a,{roughness:.4}),0,0.05,-0.03,0.015); }
+  else if(id==='cash'){ box(0.16,0.012,0.075,m(0x6fae6a)); box(0.16,0.012,0.075,m(0xd8c56a),0.01,0.012,0.006); }
+  else if(id==='icecard'){ box(0.11,0.006,0.07,m(0xffffff,{map:tex(256,160,(x)=>{ x.fillStyle='#ff8a3d'; x.fillRect(0,0,256,160); x.fillStyle='#fff'; x.font='900 34px "Noto Sans KR"'; x.fillText('비상 연락',20,50); x.fillRect(20,72,216,10); x.fillRect(20,100,180,10); x.fillRect(20,128,200,10); })})); }
+  else if(id==='powerbank'){ box(0.075,0.022,0.14,m(0x2a3f6b,{roughness:.35})); box(0.03,0.004,0.006,emissive(0x5cff8a,2),0,0.022,0.05); }
+  else if(id==='wetwipes'){ box(0.2,0.05,0.11,m(0x29b3a3,{roughness:.5}),0,0,0,0.02); box(0.08,0.008,0.05,m(0xffffff),0,0.05,0,0.01); }
+  else if(id==='gloves'){ for(const dx of [-0.055,0.055]){ box(0.09,0.02,0.15,m(0x8a6a4a,{roughness:.95}),dx,0,0,0.01); box(0.09,0.021,0.04,m(0xff8a3d,{roughness:.9}),dx,0,-0.06,0.01); } }
+  else if(id==='radio'){ box(0.24,0.13,0.08,m(0x3b3f46,{roughness:.5}),0,0,0,0.012); C(0.04,0.04,0.006,m(0x9aa3ad,{metalness:.6}),-0.05,0.065,0.041); g.children.at(-1).rotation.x=Math.PI/2; box(0.06,0.03,0.004,emissive(0xffc04d,1),0.06,0.08,0.041);
+    const an=cyl(0.003,0.003,0.22,MAT.chrome,0.09,0.24,0,g,6); an.rotation.z=-0.3; }
+  else if(id==='ziplock'){ box(0.18,0.008,0.16,m(0xdfefff,{transparent:true,opacity:.55,roughness:.1}),0,0,0,0.003); box(0.18,0.006,0.012,m(0x2f8fd8),0,0.006,0.07,0.002); }
+  else if(id==='teddy'){ const br=m(0xb07a48,{roughness:.95}); sph(0.085,br,0,0.085,0,g).scale.set(1,1.05,0.85); sph(0.065,br,0,0.21,0.005,g); sph(0.025,br,-0.05,0.26,0,g); sph(0.025,br,0.05,0.26,0,g);
+    sph(0.026,m(0xe6c9a2),0,0.2,0.055,g); sph(0.008,m(0x111111),-0.022,0.225,0.055,g); sph(0.008,m(0x111111),0.022,0.225,0.055,g); sph(0.03,br,-0.07,0.03,0.05,g); sph(0.03,br,0.07,0.03,0.05,g); }
+  else if(id==='meds'){ C(0.028,0.028,0.07,m(0xf08c24,{transparent:true,opacity:.85,roughness:.2})); C(0.03,0.03,0.018,m(0xffffff),0,0.07); box(0.08,0.003,0.11,m(0xffffff,{map:tex(128,176,(x)=>{ x.fillStyle='#fff'; x.fillRect(0,0,128,176); x.fillStyle='#333'; x.font='900 22px "Noto Sans KR"'; x.fillText('처방전',28,30); for(let i=0;i<6;i++) x.fillRect(16,52+i*18,96-(i%3)*14,6); })}),0.07,0,0); }
+  else if(id==='glasses'){ const k=m(0x222222,{roughness:.3}); for(const dx of [-0.035,0.035]){ const r=new THREE.Mesh(new THREE.TorusGeometry(0.026,0.004,8,20),k); r.position.set(dx,0.03,0); g.add(r); C(0.024,0.024,0.002,m(0xcfe8ff,{transparent:true,opacity:.4}),dx,0.03,0); g.children.at(-1).rotation.x=Math.PI/2; }
+    box(0.02,0.004,0.004,k,0,0.03,0); box(0.004,0.004,0.11,k,-0.062,0.03,-0.055); box(0.004,0.004,0.11,k,0.062,0.03,-0.055); }
+  else if(id==='babybottle'){ C(0.03,0.03,0.12,m(0xffffff,{transparent:true,opacity:.75,roughness:.1})); C(0.032,0.032,0.02,m(0x7cc4f2),0,0.12); C(0.008,0.016,0.03,m(0xe8b48a),0,0.14); box(0.09,0.12,0.07,m(0xffffff,{map:label('#ffffff','#2f6fc0','분유',44)}),0.09,0,0,0.01); }
+  else if(id==='petfood'){ box(0.24,0.32,0.1,m(0xffffff,{map:tex(192,256,(x)=>{ x.fillStyle='#f0a030'; x.fillRect(0,0,192,256); x.fillStyle='#fff'; x.font='900 44px "Noto Sans KR"'; x.textAlign='center'; x.fillText('강아지',96,90); x.fillText('사료',96,146); x.beginPath(); x.arc(96,205,26,0,7); x.fill(); })}),0,0,0,0.02); }
+  else if(id==='blanket'){ const t=tex(64,64,(x)=>{ x.fillStyle='#6fa3d8'; x.fillRect(0,0,64,64); x.fillStyle='rgba(255,255,255,.45)'; for(let i=0;i<64;i+=16){ x.fillRect(i,0,6,64); x.fillRect(0,i,64,6); } });
+    box(0.46,0.16,0.34,m(0xffffff,{map:t,roughness:.95}),0,0,0,0.05); }
+  else if(id==='umbrella'){ const st=cyl(0.008,0.008,0.75,m(0x333333),0,0.4,0,g,8); const cn=cyl(0.005,0.06,0.55,m(0x2f6fc0,{roughness:.6}),0,0.5,0,g,8); const h=new THREE.Mesh(new THREE.TorusGeometry(0.03,0.008,6,12,Math.PI),m(0x5a3a22)); h.position.set(0.03,0.04,0); h.rotation.z=Math.PI; g.add(h); g.rotation.z=0.12; }
+  else if(id==='cupnoodle'){ C(0.045,0.035,0.1,m(0xffffff,{map:label('#d83a2a','#fff','라면',46)})); C(0.047,0.047,0.006,m(0xe8e2d0),0,0.1); }
+  else if(id==='pot'){ C(0.12,0.11,0.13,MAT.chrome); C(0.122,0.122,0.012,m(0x555555),0,0.13); for(const dx of [-0.14,0.14]) box(0.04,0.015,0.03,m(0x222222),dx,0.1,0); }
+  else if(id==='candle'){ C(0.025,0.025,0.11,m(0xfaf6ea,{roughness:.6})); sph(0.012,emissive(0xffb040,2),0,0.125,0,g).scale.set(1,1.8,1); box(0.025,0.07,0.012,m(0xd83a2a,{roughness:.3}),0.07,0,0,0.004); box(0.025,0.012,0.012,MAT.chrome,0.07,0.07,0); }
+  else if(id==='knife'){ box(0.13,0.006,0.03,MAT.chrome,0.05,0,0,0.002); box(0.1,0.018,0.024,m(0xd85a2a,{roughness:.5}),-0.065,0,0,0.006); }
+  else if(id==='tablet'){ box(0.25,0.012,0.17,m(0x2b2d33,{roughness:.3})); box(0.23,0.002,0.15,MAT.blackGlass,0,0.012,0); }
+  else if(id==='hairdryer'){ const b=cyl(0.045,0.04,0.16,m(0xe86a8a,{roughness:.35}),0,0.12,0,g,20); b.rotation.z=Math.PI/2; const h=cyl(0.022,0.022,0.11,m(0xe86a8a,{roughness:.35}),-0.03,0.05,0,g,14); h.rotation.z=0.25; }
+  else if(id==='album'){ box(0.28,0.06,0.22,m(0x8a5a3a,{roughness:.6}),0,0,0,0.01); box(0.27,0.05,0.21,m(0xf4efe2),0.004,0.005,0,0.004); box(0.12,0.002,0.09,m(0xffffff,{map:tex(128,96,(x)=>{ const gr=x.createLinearGradient(0,0,0,96); gr.addColorStop(0,'#7ec8f0'); gr.addColorStop(1,'#6fb36a'); x.fillStyle=gr; x.fillRect(0,0,128,96); })}),0,0.06,0); }
   g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; } });
   return g; }
-function b3InfoSprite(it){ const c=cvs(512,210), x=c.getContext('2d'); x.fillStyle='rgba(10,20,28,.93)'; x.beginPath(); x.roundRect(4,4,504,202,28); x.fill(); x.lineWidth=5; x.strokeStyle='#ffc928'; x.stroke();
-  x.textAlign='center'; x.fillStyle='#fff'; x.font=`900 46px "Noto Sans KR",sans-serif`; x.fillText(it.name,256,62);
-  x.fillStyle='#a9bccb'; x.font=`700 34px "Noto Sans KR",sans-serif`; x.fillText(`${it.kg}kg · ${it.slots}칸`,256,112);
-  x.fillStyle='#ffd46b'; x.font=`900 34px "Noto Sans KR",sans-serif`; x.fillText(it.status,256,166);
-  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,toneMapped:false,transparent:true})); s.scale.set(0.62,0.255,1); s.renderOrder=12; s.visible=false; return s; }
+// 무료 3D 모델(models/<id>.glb)이 있는 물건은 불러와서 바꿔 끼운다. 없거나 실패하면 위의 모양을 그대로 쓴다
+const B3GLB=new Set([]);
+let _b3gltf=null;
+async function b3LoadGlb(id){ if(!_b3gltf){ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js'); _b3gltf=new GLTFLoader(); }
+  return new Promise((res,rej)=>_b3gltf.load(`models/${id}.glb`,g=>res(g.scene),undefined,rej)); }
+function b3Fit(id){ const it=B3I[id], o=B3.items[id], R=B3.R; R.updateMatrixWorld(true);
+  const bb=new THREE.Box3().setFromObject(o.model), sz=bb.getSize(new THREE.Vector3()), ct=bb.getCenter(new THREE.Vector3());
+  o.hit.geometry.dispose(); o.hit.geometry=new THREE.BoxGeometry(Math.max(0.3,sz.x+0.14),Math.max(0.25,sz.y+0.14),Math.max(0.3,sz.z+0.14)); o.hit.position.copy(ct);
+  o.mark.position.set(ct.x,bb.max.y+0.12,ct.z); o.info.position.set(ct.x,bb.max.y+0.32,ct.z); o.top=bb.max.y; }
+function b3SwapGlb(id){ b3LoadGlb(id).then(sc=>{ const it=B3I[id], o=B3.items[id];
+    sc.traverse(c=>{ if(c.isMesh){ c.castShadow=true; c.receiveShadow=false; } });
+    const bb=new THREE.Box3().setFromObject(sc), sz=bb.getSize(new THREE.Vector3()), s=it.sz*1.15/Math.max(sz.x,sz.y,sz.z,1e-6);
+    sc.scale.setScalar(s); const b2=new THREE.Box3().setFromObject(sc), c2=b2.getCenter(new THREE.Vector3()); sc.position.set(-c2.x,-b2.min.y,-c2.z);
+    while(o.model.children.length) o.model.remove(o.model.children[0]); o.model.rotation.set(0,0,0); o.model.scale.setScalar(1); o.model.add(sc); b3Fit(id); }).catch(()=>{}); }
+function b3InfoSprite(it){ const c=cvs(512,160), x=c.getContext('2d'); x.fillStyle='rgba(10,20,28,.93)'; x.beginPath(); x.roundRect(4,4,504,152,28); x.fill(); x.lineWidth=5; x.strokeStyle='#ffc928'; x.stroke();
+  x.textAlign='center'; x.fillStyle='#fff'; x.font=`900 ${it.name.length>9?38:46}px "Noto Sans KR",sans-serif`; x.fillText(it.name,256,66);
+  x.fillStyle='#ffd46b'; x.font=`900 38px "Noto Sans KR",sans-serif`; x.fillText(`${it.kg}kg`,256,124);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,toneMapped:false,transparent:true})); s.scale.set(0.62,0.194,1); s.renderOrder=12; s.visible=false; return s; }
+// 고른 물건에 대한 피드백 카드 (물건 위에 잠깐 뜬다)
+function b3FbSprite(){ const c=cvs(1024,380), t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,toneMapped:false,transparent:true})); s.scale.set(1.15,0.427,1); s.renderOrder=14; s.visible=false; s.userData.c=c; return s; }
+function b3ShowFb(id,kind,head,body){ const s=B3.fb, c=s.userData.c, x=c.getContext('2d'), col={good:'#38c97a',fam:'#38c97a',opt:'#ffc928',later:'#ffb347',bad:'#ff6b5a'}[kind];
+  x.clearRect(0,0,1024,380); x.fillStyle='rgba(10,20,28,.95)'; x.beginPath(); x.roundRect(6,6,1012,368,34); x.fill(); x.lineWidth=8; x.strokeStyle=col; x.stroke();
+  x.fillStyle=col; x.font=`900 56px "Noto Sans KR",sans-serif`; x.textBaseline='top'; x.fillText(head,40,28);
+  x.fillStyle='#eef3f6'; x.font=`700 44px "Noto Sans KR",sans-serif`; wrap(x,body,944).slice(0,4).forEach((l,i)=>x.fillText(l,40,106+i*62));
+  s.material.map.needsUpdate=true; const o=B3.items[id], it=B3I[id]; s.position.set(it.at[0],Math.max(1.55,(o.top||it.at[1])+0.55),it.at[2]); s.visible=true; B3.fbT=5.5;
+  wristMsg=head+' '+body; wristMsgT=5.5; wristDirty=true; }
 function b3Wall(axis,line,a0,a1,gaps,R){ // axis 'z': z=line인 벽(x 방향으로 뻗음) · 'x': x=line인 벽
   const segs=[]; let a=a0; for(const [g0,g1] of gaps){ segs.push([a,g0]); a=g1; } segs.push([a,a1]);
   const piece=(p0,p1,y0,y1,solidOn)=>{ const L=p1-p0, h=y1-y0; if(L<=0.01) return; const sx=axis==='z'?L:T, sz=axis==='z'?T:L, cx=axis==='z'?(p0+p1)/2:line, cz=axis==='z'?line:(p0+p1)/2;
@@ -2754,12 +2835,14 @@ function buildBagWorld(){ if(B3.built) return; B3.built=true;
   rbox(0.7,1.9,0.7,MAT.brushed,5.6,0.95,0.6,R,0.02); S(5.2,6,0.2,1.0);
   rbox(1.2,0.04,0.8,MAT.oak,3.2,0.73,1.7,R,0.015); [[-0.55,-0.35],[0.55,-0.35],[-0.55,0.35],[0.55,0.35]].forEach(([a,b])=>rbox(0.04,0.71,0.04,MAT.walnut,3.2+a,0.355,1.7+b,R,0.008)); S(2.55,3.85,1.25,2.15);
   // 물건
-  for(const it of B3ITEMS){ const m=b3Model(it.id); m.position.set(...it.at); m.scale.setScalar(it.id==='whistle'?1.8:it.id==='idmemo'||it.id==='cash'?1.4:1.2); R.add(m);
+  for(const it of B3ITEMS){ const m=b3Model(it.id); m.position.set(...it.at); m.scale.setScalar(it.id==='whistle'?1.6:it.id==='icecard'||it.id==='cash'||it.id==='glasses'?1.3:it.id==='umbrella'?1:1.2); R.add(m);
     const bb=new THREE.Box3().setFromObject(m), sz=bb.getSize(new THREE.Vector3()), ct=bb.getCenter(new THREE.Vector3());
     const hb=new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.3,sz.x+0.14),Math.max(0.25,sz.y+0.14),Math.max(0.3,sz.z+0.14)),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})); hb.position.copy(ct); hb.userData.b3=it.id; R.add(hb); B3.hit.push(hb);
     const mk=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xfff2a0,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false})); mk.position.set(ct.x,bb.max.y+0.12,ct.z); mk.scale.setScalar(0.16); R.add(mk);
     const info=b3InfoSprite(it); info.position.set(ct.x,bb.max.y+0.32,ct.z); R.add(info);
     B3.items[it.id]={model:m,hit:hb,mark:mk,info,top:bb.max.y}; }
+  B3.fb=b3FbSprite(); R.add(B3.fb);
+  for(const id of B3GLB) if(B3I[id]) b3SwapGlb(id);
   bagScene.traverse(o=>{ const m=o.material; if(m&&m.isMeshStandardMaterial&&m.userData.env===undefined){ m.userData.env=m.envMapIntensity; } });
 }
 
@@ -2769,9 +2852,9 @@ function b3Enter(col=0x000000){ hidePanel(); startAudio();
     world='bag'; activeSolids=bagSolids; bounds=[-6,6,-4.5,4.5]; bagScene.add(rig); carrier.remove(worlds.coaster?.userData.cart||new THREE.Object3D());
     camera.far=90; camera.fov=72; camera.updateProjectionMatrix(); camera.position.y=EYE; torch.intensity=0;
     document.body.classList.remove('travel'); document.body.classList.add('bag'); travelCap.hidden=false;
-    b3Reset(); B3.edu=0; fadeTo(0,0.6,undefined,()=>showPanel('b3edu')); });
+    b3Reset(); B3.edu=0; b3SetFam(B3FAM[Math.floor(Math.random()*B3FAM.length)].id); fadeTo(0,0.6,undefined,()=>showPanel('b3edu')); });
 }
-function b3Reset(){ B3.stage=0; B3.bag=[]; B3.timeLeft=B3_SEC; B3.timerOn=false; B3.shakeT=0; B3.result=null; B3.warned={}; B3.near=null; B3.hover=null;
+function b3Reset(){ if(B3.fb){ B3.fb.visible=false; } B3.fbT=0; B3.stage=0; B3.bag=[]; B3.timeLeft=B3_SEC; B3.timerOn=false; B3.shakeT=0; B3.result=null; B3.warned={}; B3.near=null; B3.hover=null;
   for(const id in B3.items){ const o=B3.items[id]; o.model.visible=true; o.hit.visible=true; o.mark.visible=false; o.info.visible=false; }
   b3Lights('on'); timerEl.hidden=true; b3Hud();
   player.x=-3.4; player.z=-1.4; yaw=0; pitch=0; rig.position.set(player.x,seatLift(),player.z); rig.rotation.set(0,yaw,0); B3.R.position.set(0,0,0);
@@ -2786,19 +2869,38 @@ function b3Rumble(on){ if(!audioOn){ B3.rumble=null; return; } if(on){ if(!B3.ru
 function b3Siren(){ if(!audioOn) return; const t=actx.currentTime; for(let i=0;i<4;i++) tone(sfxIn,{t:t+i*0.5,f0:700,f1:1100,dur:0.45,type:'sawtooth',peak:.06}); }
 
 /* ---------- 가방 ---------- */
-const b3Used=()=>B3.bag.reduce((s,id)=>s+B3I[id].slots,0);
 const b3Kg=()=>Math.round(B3.bag.reduce((s,id)=>s+B3I[id].kg,0)*100)/100;
 const b3Time=s=>{ s=Math.max(0,Math.ceil(s)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
+const b3CoreLeft=()=>B3CORE.filter(c=>!B3.bag.some(id=>B3I[id].g===c.g));
+const b3Jo=(w,a,b)=>{ const c=w.charCodeAt(w.length-1); return w+(c>=0xAC00&&c<=0xD7A3?((c-0xAC00)%28?a:b):`${a}(${b})`); };
+// 가방 속 물건이 맞는지: good 생존 필수품·우리 가족 물건 / opt 있으면 좋음 / bad 두고 가요
+const b3Kind=id=>{ const it=B3I[id]; return it.cat==='core'?'good':it.cat==='fam'?(B3.fam.item===id?'good':'bad'):it.cat==='opt'?'opt':'bad'; };
+const b3Sym=k=>k==='good'?'✓':k==='opt'?'◎':'✕';
 function b3Hud(){ const el=document.getElementById('bagHud'); el.hidden=world!=='bag'||B3.stage!==2||renderer.xr.isPresenting;
-  document.getElementById('bhSlots').textContent=`${b3Used()} / ${B3_SLOTS}칸`;
+  document.getElementById('bhSlots').textContent=`필수품 ${B3CORE.length-b3CoreLeft().length} / ${B3CORE.length}`;
   const kg=b3Kg(), k=document.getElementById('bhKg'); k.textContent=`${kg.toFixed(1)} / ${B3_MAXKG.toFixed(1)}kg`; k.classList.toggle('over',kg>B3_MAXKG+1e-9);
   document.getElementById('bhRoom').textContent=B3.room?B3.room.name:''; wristDirty=true; }
 function b3Take(id){ if(B3.stage!==2||B3.bag.includes(id)) return; const it=B3I[id];
-  if(b3Used()+it.slots>B3_SLOTS){ toast(`자리가 부족해요 (남은 칸 ${B3_SLOTS-b3Used()}칸, ${it.name}은 ${it.slots}칸)`); if(audioOn) tone(sfxIn,{f0:200,dur:.16,type:'square',peak:.06}); haptic(0.6,120); return; }
-  const before=b3Kg(); B3.bag.push(id); const o=B3.items[id]; o.model.visible=false; o.hit.visible=false; o.mark.visible=false; o.info.visible=false;
-  if(audioOn) clunk(); haptic(0.4,80);
-  const kg=b3Kg(); toast(kg>B3_MAXKG&&before<=B3_MAXKG?`가방이 너무 무거워요! ${kg.toFixed(1)}kg / ${B3_MAXKG}kg`:`가방에 넣었어요 · ${it.name} (${it.kg}kg, ${it.slots}칸)`); b3Hud(); }
-function b3Remove(id){ const i=B3.bag.indexOf(id); if(i<0) return; B3.bag.splice(i,1); const o=B3.items[id]; o.model.visible=true; o.hit.visible=true; if(audioOn) whoosh(); toast(`${B3I[id].name}을(를) 제자리에 두었어요`); b3Hud(); }
+  if(b3Kg()+it.kg>B3_CAPKG+1e-9){ toast(`가방에 더 들어가지 않아요 (백팩은 ${B3_CAPKG}kg까지)`); if(audioOn) tone(sfxIn,{f0:200,dur:.16,type:'square',peak:.06}); haptic(0.6,120); return; }
+  const left=b3CoreLeft(), dup=it.g&&B3.bag.some(b=>B3I[b].g===it.g), before=b3Kg();
+  B3.bag.push(id); const o=B3.items[id]; o.model.visible=false; o.hit.visible=false; o.mark.visible=false; o.info.visible=false;
+  let kind, head, body=it.why;
+  if(it.cat==='core'){
+    if(dup){ kind='opt'; head=`◎ ${b3Jo(B3CORE.find(c=>c.g===it.g).name,'은','는')} 이미 있어요`; body=`${it.why} 하나 더 넣으면 무게가 늘어나요. 꼭 필요한지 생각해 봐요.`; }
+    else { kind='good'; head=`✓ 잘 골랐어요! ${it.name}`; const n=b3CoreLeft().length; body+=n?` (생존 필수품 ${B3CORE.length-n}/${B3CORE.length})`:' 생존 필수품을 모두 챙겼어요!'; } }
+  else if(it.cat==='fam'){
+    if(B3.fam.item===id){ kind='fam'; head=`✓ 우리 가족에게 꼭 필요해요!`; body=`${it.name}: ${it.why}`; }
+    else { const f=B3FAM.find(f=>f.item===id); kind='bad'; head=`✕ 우리 가족에게는 필요 없어요`; body=`오늘 우리 집에는 ${b3Jo(f.who,'이','가')} 없어요. ${it.name}보다 우리 가족에게 필요한 물건을 챙겨요. 가방 보기에서 뺄 수 있어요.`; } }
+  else if(it.cat==='opt'){
+    if(left.length){ kind='later'; head=`△ 좋은 물건이지만 순서가 일러요`; body=`${b3Jo(it.name,'은','는')} 있으면 좋은 물건이에요. 그런데 아직 ${left.slice(0,2).map(c=>c.name).join(', ')}${left.length>2?' 등':''} 생존 필수품 ${left.length}가지를 안 챙겼어요. 필수품부터 먼저!`; }
+    else { kind='opt'; head=`◎ 있으면 좋아요 · ${it.name}`; } }
+  else { kind='bad'; head=`✕ 이건 두고 가요 · ${it.name}`; body=`${it.why} 가방 보기에서 뺄 수 있어요.`; }
+  const kg=b3Kg(); if(kg>B3_MAXKG+1e-9&&before<=B3_MAXKG+1e-9) body+=` 가방이 ${kg.toFixed(1)}kg이 됐어요. 6kg이 넘으면 메고 뛰기 힘들어요!`;
+  b3ShowFb(id,kind,head,body);
+  if(audioOn){ if(kind==='good'||kind==='fam') ding(); else if(kind==='bad') tone(sfxIn,{f0:220,f1:160,dur:.3,type:'square',peak:.06}); else clunk(); }
+  haptic(kind==='bad'?0.8:0.4,kind==='bad'?160:80);
+  toastEl.textContent=`${it.name} ${it.kg}kg → 가방 ${kg.toFixed(1)}kg`; toastEl.hidden=false; toastT=2.2; b3Hud(); }
+function b3Remove(id){ const i=B3.bag.indexOf(id); if(i<0) return; B3.bag.splice(i,1); const o=B3.items[id]; o.model.visible=true; o.hit.visible=true; if(audioOn) whoosh(); toast(`${b3Jo(B3I[id].name,'을','를')} 제자리에 두었어요`); b3Hud(); }
 function b3OpenBag(){ if(world!=='bag'||B3.stage!==2||panel.visible||fader.on) return; if(audioOn) ding(); showPanel('b3bag'); }
 function b3Click(id){ if(B3.stage!==2) return;
   if(id==='door'){ if(Math.hypot(player.x+0.6,player.z-4.2)<=2.6) showPanel('b3exit'); else toast('현관문 가까이 가서 눌러요'); return; }
@@ -2810,7 +2912,7 @@ function b3Action(key){
   if(key==='b3next'){ if(B3.edu<B3EDU.length-1){ B3.edu++; showPanel('b3edu'); } else showStory('b3mission'); }
   else if(key==='b3skip') showStory('b3mission');
   else if(key==='b3start') b3Quake();
-  else if(key==='b3go'){ hidePanel(); B3.stage=2; B3.timerOn=true; B3.timeLeft=B3_SEC; timerEl.hidden=false; timerEl.textContent=b3Time(B3_SEC); travelCap.textContent=B3.room?B3.room.name:''; travelCap.hidden=true; b3Hud(); toast('물건 가까이 가서 눌러 가방에 담아요'); }
+  else if(key==='b3go'){ hidePanel(); B3.stage=2; B3.timerOn=true; B3.timeLeft=B3_SEC; timerEl.hidden=false; timerEl.textContent=b3Time(B3_SEC); travelCap.textContent=B3.room?B3.room.name:''; travelCap.hidden=true; b3Hud(); toast('물건 가까이 가서 눌러 가방에 담아요. 고르면 잘 골랐는지 알려 줘요'); }
   else if(key==='b3close'){ hidePanel(); }
   else if(key==='b3out'){ b3Judge(); }
   else if(key==='b3pause'){ showPanel('pause'); }
@@ -2821,12 +2923,12 @@ function b3Quake(){ hidePanel(); B3.stage=1; B3.shakeT=4.2; b3Rumble(true); b3Si
   for(let i=0;i<6;i++) setTimeout(()=>haptic(0.9,250),i*600);
   setTimeout(()=>{ if(world!=='bag'||B3.stage!==1) return; b3Lights('dark'); },1800);
   setTimeout(()=>{ if(world!=='bag'||B3.stage!==1) return; b3Rumble(false); B3.R.position.set(0,0,0); showStory('b3quake'); },4400); }
-function b3Judge(){ if(B3.stage!==2) return; B3.stage=3; B3.timerOn=false; timerEl.hidden=true; hidePanel(); b3Hud();
+function b3Judge(){ if(B3.stage!==2) return; B3.stage=3; B3.timerOn=false; timerEl.hidden=true; hidePanel(); b3Hud(); B3.fb.visible=false; B3.fbT=0;
   const bag=B3.bag.map(id=>B3I[id]), kg=b3Kg();
-  const missing=B3ITEMS.filter(i=>i.cat==='core'&&!B3.bag.includes(i.id));
-  const unusable=bag.filter(i=>i.trap==='unusable'), burden=bag.filter(i=>i.trap==='burden'), over=kg>B3_MAXKG+1e-9;
-  const mistakes=missing.length+unusable.length+(over?1:0);
-  B3.result={missing,unusable,burden,over,kg,used:b3Used(),mistakes,stars:mistakes===0?3:mistakes===1?2:1,left:Math.ceil(B3.timeLeft),opt:bag.filter(i=>i.cat==='opt').length};
+  const coreMiss=b3CoreLeft(), famOk=B3.bag.includes(B3.fam.item);
+  const bad=bag.filter(i=>b3Kind(i.id)==='bad'), opt=bag.filter(i=>i.cat==='opt'), over=kg>B3_MAXKG+1e-9;
+  const mistakes=coreMiss.length+(famOk?0:1)+bad.length+(over?1:0);
+  B3.result={coreMiss,famOk,bad,opt,over,kg,mistakes,stars:mistakes===0?3:mistakes===1?2:1,left:Math.ceil(B3.timeLeft)};
   if(audioOn) whoosh(); fadeTo(1,0.6,0xffffff,()=>{ player.x=-0.6; player.z=3.6; rig.position.x=player.x; rig.position.z=player.z; yaw=0; b3Lights('on');
     if(mistakes<=1){ fanfare(); celebrateHere(CEL.bag); } fadeTo(0,0.8); showPanel('b3end'); }); }
 
@@ -2836,6 +2938,7 @@ function updateB3(dt,t,vr,real){
   // 흔들림: 집 전체를 살짝 흔든다 (VR에서는 멀미가 나지 않게 아주 작게)
   if(B3.shakeT>0){ B3.shakeT-=real; const a=(vr?0.012:0.035)*Math.min(1,B3.shakeT); B3.R.position.set(Math.sin(t*37)*a,Math.sin(t*23)*a*0.4,Math.cos(t*31)*a); if(B3.shakeT<=0) B3.R.position.set(0,0,0);
     if(B3.stage===1&&Math.random()<dt*3){ for(const l of B3.normal) if(l.isLight) l.intensity=Math.random()<0.5?0:l.userData.on; } }
+  if(B3.fbT>0){ B3.fbT-=real; if(B3.fbT<=0) B3.fb.visible=false; }
   // 제한 시간
   if(B3.timerOn&&!(panel.visible&&ui.mode==='pause')){ const before=Math.ceil(B3.timeLeft); B3.timeLeft=Math.max(0,B3.timeLeft-real); const s=Math.ceil(B3.timeLeft);
     if(s!==before){ timerEl.textContent=b3Time(B3.timeLeft); timerEl.classList.toggle('warn',s<=30); wristDirty=true;
@@ -2860,8 +2963,8 @@ function updateB3(dt,t,vr,real){
 function drawWristBag(line,secs){
   const x=wctx; x.clearRect(0,0,512,300); rr(x,4,4,504,292,28); x.fillStyle='rgba(10,20,28,.92)'; x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,201,40,.6)'; x.stroke();
   x.textBaseline='top'; x.fillStyle='#ffc928'; x.font=`400 30px ${DFONT}`; x.fillText('비상가방',28,24);
-  const kg=b3Kg(); x.fillStyle=kg>B3_MAXKG?'#ff6b5a':'#a9bccb'; x.font=`700 24px ${FONT}`; x.textAlign='right'; x.fillText(`${B3.room?B3.room.name:''} · ${b3Used()}/${B3_SLOTS}칸 · ${kg.toFixed(1)}kg`,484,30); x.textAlign='left';
-  for(let i=0;i<B3_SLOTS;i++){ x.fillStyle=i<b3Used()?'#38c97a':'rgba(255,255,255,.18)'; rr(x,28+i*46,76,38,12,6); x.fill(); }
+  const kg=b3Kg(); x.fillStyle=kg>B3_MAXKG?'#ff6b5a':'#a9bccb'; x.font=`700 24px ${FONT}`; x.textAlign='right'; x.fillText(`${B3.room?B3.room.name:''} · 필수품 ${B3CORE.length-b3CoreLeft().length}/${B3CORE.length} · ${kg.toFixed(1)}kg`,484,30); x.textAlign='left';
+  rr(x,28,76,456,12,6); x.fillStyle='rgba(255,255,255,.18)'; x.fill(); rr(x,28,76,Math.max(12,456*Math.min(1,kg/B3_CAPKG)),12,6); x.fillStyle=kg>B3_MAXKG?'#ff6b5a':'#38c97a'; x.fill(); x.fillStyle='#ffc928'; x.fillRect(28+456*B3_MAXKG/B3_CAPKG-2,70,4,24);
   x.font=`700 30px ${FONT}`; x.fillStyle='#f1f5f7'; wrap(x,wristMsgT>0?wristMsg:line,456).slice(0,3).forEach((l,i)=>x.fillText(l,28,112+i*40));
   if(secs!=null){ x.fillStyle=secs<=30?'#ff6b5a':'#ffc928'; x.font=`400 44px ${DFONT}`; x.textAlign='right'; x.fillText(b3Time(secs),484,228); x.textAlign='left'; }
   x.fillStyle='#ffc928'; x.font=`700 22px ${FONT}`; x.textAlign='right'; x.fillText('여기를 겨누고 트리거 → 가방 보기',484,262); x.textAlign='left';
@@ -3048,7 +3151,7 @@ async function sayAll(){ const out=new Set(), M0=MODE, sv={...solved}, tr={...tr
       solved[hz.id]=true; run('feedback',{hz}); solved[hz.id]=false; run('feedback',{hz}); delete solved[hz.id]; }
     for(let k=0;k<=HAZARDS.length;k++) for(const r of [true,false]){ HAZARDS.forEach((h,i)=>solved[h.id]=i<k); rescuedInTime=r; run('end'); }
     HAZARDS.forEach(h=>delete solved[h.id]);
-    if(md==='bag'){ const w0=world; world='bag'; for(let k=0;k<B3EDU.length;k++){ B3.edu=k; run('b3edu'); } world=w0; B3.edu=0; }
+    if(md==='bag'){ const w0=world, f0=B3.fam.id; world='bag'; for(let k=0;k<B3EDU.length;k++){ B3.edu=k; run('b3edu'); } for(const f of B3FAM){ b3SetFam(f.id); run('story',{story:'b3mission'}); } b3SetFam(f0); world=w0; B3.edu=0; }
     const gk=['report','elec','oil','paper','evac','smoke']; for(let b=0;b<(1<<gk.length);b++){ gk.forEach((k,i)=>M2.goals[k]=!!(b>>i&1)); run('m2end'); } }
   out.add(sayClean('미션 2 · 소방 체험')); out.add(sayClean('소방 체험'));
   MODE=M0; Object.keys(solved).forEach(k=>delete solved[k]); Object.assign(solved,sv); Object.keys(tried).forEach(k=>delete tried[k]); Object.assign(tried,tr); rescuedInTime=rs; Object.assign(M2.goals,g0); if(st0) STORY.m2fail=st0; else delete STORY.m2fail;
@@ -3058,7 +3161,7 @@ window.__vr={ sayAll, get mode(){ return MODE; }, get hands(){ return controller
   act:k=>onAction(k), answer:i=>answer(i), open:id=>openHazard(HZ(id)), correct:id=>HZ(id).answer, wrong:id=>[0,1,2].find(i=>i!==HZ(id).answer&&!(tried[id]||[]).includes(i)),
   goto:(x,z,y)=>{ player.x=x; player.z=z; rig.position.set(x,rig.position.y,z); if(y!==undefined){ yaw=y; } }, get panel(){ return panel.visible; }, get failT(){ return failT; }, stars:()=>starCount(), get world(){ return world; }, get fog(){ return fireScene.fog?fireScene.fog.far:null; }, get travelU(){ return TW.len?TW.s/TW.len:0; },
   m2:()=>({stage:M2.stage,held:M2.heldId,pin:M2.pin,charge:+M2.charge.toFixed(2),fires:Object.fromEntries(Object.entries(M2.fires).map(([k,f])=>[k,{lit:f.lit,hp:+f.hp.toFixed(2)}])),goals:M2.goals,pass:M2.pass,smokeT:+M2.smokeT.toFixed(1),mode:ui.mode,story:ui.story}),
-  b3:()=>({stage:B3.stage,bag:[...B3.bag],kg:b3Kg(),used:b3Used(),left:+B3.timeLeft.toFixed(1),near:B3.near,room:B3.room&&B3.room.id,result:B3.result&&{stars:B3.result.stars,mistakes:B3.result.mistakes}}), b3take:id=>b3Take(id), b3click:id=>b3Click(id), b3set:v=>{ B3.timeLeft=v; },
+  b3:()=>({stage:B3.stage,bag:[...B3.bag],kg:b3Kg(),fam:B3.fam&&B3.fam.id,coreLeft:b3CoreLeft().map(c=>c.g),fb:B3.fb&&B3.fb.visible,left:+B3.timeLeft.toFixed(1),near:B3.near,room:B3.room&&B3.room.id,result:B3.result&&{stars:B3.result.stars,mistakes:B3.result.mistakes}}), b3take:id=>b3Take(id), b3click:id=>b3Click(id), b3set:v=>{ B3.timeLeft=v; },
   m2pick:id=>m2Pick(id), m2pin:()=>m2Pin(), spray:on=>on?m2SprayStart():m2SprayStop(), crouch:on=>m2Crouch(on), m2answer:k=>{ const hz=ui.hz; answer(k==='right'?hz.answer:[0,1,2].find(i=>i!==hz.answer)); },
   tp:(x,z)=>{ player.x=x; player.z=z; rig.position.x=x; rig.position.z=z; }, pauseOpen:()=>openPause(),
   look:(x,y,z)=>{ const dx=x-player.x, dz=z-player.z, hd=Math.hypot(dx,dz); yaw=Math.atan2(-dx,-dz); pitch=Math.atan2(y-camera.position.y,hd); }, setYaw:v=>{ yaw=v; } };
