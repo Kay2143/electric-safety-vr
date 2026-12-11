@@ -1436,7 +1436,16 @@ function guideLine(target){
   return '모험 완료!';
 }
 let toastT=0;
-function toast(msg){ toastEl.textContent=msg; toastEl.hidden=false; toastT=2.2; wristMsg=msg; wristMsgT=2.6; wristDirty=true; }
+// VR 안내 줄: 손목 화면만 보면 학생들이 놓치므로, 눈앞 아래쪽에도 3.5초 띄운다
+const vtcan=cvs(1024,200), vtctx=vtcan.getContext('2d'), vttex=new THREE.CanvasTexture(vtcan); vttex.colorSpace=THREE.SRGBColorSpace;
+const vrTip=new THREE.Mesh(new THREE.PlaneGeometry(0.62,0.121),new THREE.MeshBasicMaterial({map:vttex,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));
+vrTip.position.set(0,-0.26,-0.9); vrTip.renderOrder=9998; vrTip.frustumCulled=false; vrTip.visible=false; camera.add(vrTip);
+let vrTipT=0;
+function showVrTip(msg){ if(!renderer.xr.isPresenting) return; const x=vtctx; x.clearRect(0,0,1024,200); rr(x,4,4,1016,192,30); x.fillStyle='rgba(10,20,28,.9)'; x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,201,40,.7)'; x.stroke();
+  x.textBaseline='middle'; x.fillStyle='#f1f5f7'; x.font=`700 40px ${FONT}`; const ls=wrap(x,msg,960).slice(0,3), lh=50, y0=100-(ls.length-1)*lh/2;
+  ls.forEach((l,i)=>{ x.textAlign='center'; x.fillText(l,512,y0+i*lh); }); x.textAlign='left'; vttex.needsUpdate=true; vrTip.visible=true; vrTipT=3.5; }
+function updateVrTip(dt,vr){ if(!vr){ vrTip.visible=false; vrTipT=0; return; } if(vrTipT>0){ vrTipT-=dt; if(vrTipT<=0) vrTip.visible=false; } }
+function toast(msg){ toastEl.textContent=msg; toastEl.hidden=false; toastT=2.2; wristMsg=msg; wristMsgT=3.5; wristDirty=true; showVrTip(msg); }
 
 function applySolvedVisual(hz,on){
   hz.sprite.material.map=on?TEX_OK:TEX_Q; hz.sprite.material.needsUpdate=true;
@@ -1641,7 +1650,7 @@ function walkVR(dt){
 const ray=new THREE.Raycaster(), _sp=new THREE.Vector3();
 function pickRay(){
   if(panel.visible){ const h=ray.intersectObject(panel)[0]; return h?{type:'panel',hit:h}:null; }
-  if(wrist.visible&&wrist.parent&&(world==='house'||world==='fire'||world==='bag')){ const h=ray.intersectObject(wrist)[0]; if(h) return {type:'wrist',hit:h}; }
+  if(wrist.visible&&wrist.parent&&(world==='house'||world==='fire'||world==='bag')&&!(world==='fire'&&M2.held)){ const h=ray.intersectObject(wrist)[0]; if(h) return {type:'wrist',hit:h}; }
   if(world==='bag'){ if(!B3.built||B3.stage!==2) return null; const h=ray.intersectObjects(B3.hit.filter(o=>o.visible))[0]; return h?{type:'b3',id:h.object.userData.b3,hit:h}:null; }
   if(world==='fire'){ if(!M2.built) return null; const h=ray.intersectObjects(M2.hit)[0]; return h?{type:'ext',ext:h.object.userData.ext,hit:h}:null; }
   if(world!=='house') return null;
@@ -1720,8 +1729,8 @@ for(let i=0;i<2;i++){
   const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xffc928,toneMapped:false}));
   line.scale.z=4; c.add(line); c.userData.line=line;
   const dot=new THREE.Mesh(new THREE.SphereGeometry(0.012,12,8),new THREE.MeshBasicMaterial({color:0xffc928,toneMapped:false})); dot.position.z=-4; c.add(dot); c.userData.dot=dot;
-  c.addEventListener('selectstart',()=>{ if(window.__bonusOn) return; try{ startAudio(); }catch(e){} castFromController(c); let r=pickRay();
-    if(r&&r.type==='panel'){ if(performance.now()-lastPanelAct<350) return; lastPanelAct=performance.now(); }
+  c.addEventListener('selectstart',()=>{ if(window.__bonusOn) return; try{ startAudio(); }catch(e){} if(performance.now()-lastPanelAct<350) return; castFromController(c); let r=pickRay();
+    if(r&&r.type==='panel') lastPanelAct=performance.now();
     if(r&&r.type==='ext'&&M2.held) r=null;   // 소화기를 든 채로는 검지 버튼이 '손잡이 쥐기'
     if(r) activate(r,c); else if(world==='fire') m2Trigger(c,true); else interact(); });
   c.addEventListener('selectend',()=>{ if(window.__bonusOn) return; if(world==='fire') m2Trigger(c,false); });
@@ -2198,12 +2207,12 @@ function updateTravel(dt,t,vr){
 /* ================= 미션 2: 소방 체험 ================= */
 // 흐름: 화재 경보 → ① 알리고 신고 → ② 전기 불(멀티탭)을 알맞은 소화기로 끄기 → ③ 식용유 불 끄기
 //       → ④ 휴지통 종이 불을 물 양동이로 끄기 → ⑤ 커튼으로 번져 커진 불: 대피 판단 → ⑥ 낮은 자세로 비상구까지 대피 → ⑦ 끝
-// VR에서는 손으로 직접: 왼손으로 소화기를 들고, 오른손으로 안전핀을 잡아 당겨 뽑고, 오른손으로 노즐을 잡아 겨누고, 왼손 검지로 손잡이를 쥔다.
+// VR에서는 손으로 직접: 왼손으로 소화기를 들고, 오른손 검지(트리거)로 안전핀을 뽑고, 오른손 쥐기로 노즐을 잡아 겨누고, 어느 손 검지로든 손잡이를 쥔다.
 // 물 양동이는 두 손으로 잡고 앞으로 휙 끼얹는다.
 const fireScene=new THREE.Scene(); CEL.fire=makeCelebrate(fireScene);
 const M2={built:false, stage:0, hit:[], rack:{}, held:null, heldId:null, pin:false, spraying:false, charge:1, crouch:false, pass:{},
   goals:{}, firstPick:{}, fires:{}, smokeT:0, coughT:0, sweep:0, lastYaw:null, hitNow:false, warnT:0, reignited:false, exit:new THREE.Vector3(-3.5,0,3.7),
-  noz:null, hose:null, nozHeld:false, pinObj:null, pinHand:null, nearPin:false, bucket:null, loose:[]};
+  noz:null, hose:null, nozHeld:false, pinObj:null, pinHand:null, nearPin:false, sprayHand:null, bucket:null, loose:[]};
 const m2FireNow=()=>({2:'elec',3:'oil',4:'paper'})[M2.stage]||null;   // 지금 꺼야 할 불
 const FAIL_WATER_ELEC=['shock','물을 뿌리자 찌릿! 감전됐어요','물은 전기를 통하게 해요. 전기 불에 물을 뿌리면 물줄기를 타고 전기가 몸으로 흘러요. 전기 불에는 ABC 분말 소화기를 써요.'];
 const FAIL_WATER_OIL=['fire','기름이 "펑" 하고 튀며 불길이 치솟았어요!','뜨거운 기름에 물이 닿으면 물이 순식간에 끓어오르며 불붙은 기름을 사방으로 튀겨요. 식용유 불에는 절대 물을 뿌리지 말고 K급 소화기를 써요.'];
@@ -2231,7 +2240,7 @@ function makeM2Q(){ M2Q={
 const M2STORY={
   m2intro:{kicker:MODE==='all'?'미션 2 · 소방 체험':'소방 체험',title:'불을 끄는 소방 대원이 되어 볼까요?',img:'img/fire_ext_steps.jpg',lead:'불의 종류에 맞는 소화기를 골라 직접 불을 꺼요.',
     steps:['몸통을 잡고 안전핀을 뽑아요','노즐을 잡고 불 쪽으로 향해요','손잡이를 꽉 움켜쥐어요','바람을 등지고 골고루 쏴요'],tail:'불이 커지면 끄기보다 대피가 먼저예요.',cta:'훈련 시작',key:'m2start'},
-  m2pick:{kicker:'초기 진압',title:'알맞은 소화기를 골라요',body:'멀티탭에서 난 전기 불이에요. 뒤쪽 빨간 소화기 보관함에서 소화기를 하나 골라 집어요. (화면: 가까이 가서 클릭 또는 E · VR: 왼손을 소화기 손잡이에 대고 쥐기 버튼. 그다음 오른손으로 노란 안전핀을 잡아 당기고, 오른손으로 노즐을 잡아 겨눈 뒤, 왼손 검지 버튼으로 손잡이를 꽉 쥐어요)',cta:'보관함으로',key:'m2ok'},
+  m2pick:{kicker:'초기 진압',title:'알맞은 소화기를 골라요',body:'멀티탭에서 난 전기 불이에요. 뒤쪽 빨간 소화기 보관함에서 소화기를 하나 골라 집어요. (화면: 가까이 가서 클릭 또는 E · VR: 왼손을 소화기 손잡이에 대고 쥐기 버튼. 그다음 오른손 검지 버튼으로 안전핀을 뽑고, 오른손 쥐기 버튼으로 노즐을 잡아 겨눈 뒤, 검지 버튼을 꾹 눌러 분사해요)',cta:'보관함으로',key:'m2ok'},
   m2oil:{kicker:'두 번째 불',title:'주방에서 또 불이!',body:'프라이팬의 식용유에 불이 붙었어요. 식용유 불에는 어떤 소화기가 알맞을까요? 들고 있는 것을 쓰거나, 보관함에서 다시 골라도 돼요.',cta:'주방으로',key:'m2ok'},
   m2reig:{kicker:'다시 불이 붙었어요',title:'식용유 불은 K급 소화기!',body:'분말 소화기로 불꽃은 잡았지만, 기름이 아직 뜨거워서 다시 불이 붙었어요. 식용유 불에는 기름 표면을 덮어 식혀 주는 K급(주방용) 소화기가 알맞아요.',cta:'K급 소화기 받기',key:'m2getk'},
   m2paper:{kicker:'세 번째 불',title:'휴지통 종이에 불이!',body:'휴지통 속 종이에 불이 붙었어요. 종이·나무·천이 타는 불(일반 화재)은 물로 끌 수 있어요. 보관함의 물 양동이를 들고 가서 불 위로 힘껏 끼얹어요. (화면: E로 들고 스페이스 · VR: 한 손 쥐기 버튼으로 들고, 다른 손도 쥐기 버튼으로 잡은 뒤 불 쪽으로 휙!)',cta:'양동이 가지러',key:'m2ok'},
@@ -2379,7 +2388,7 @@ function m2Pick(id,hand=null){
   sprPts.material.color.setHex(EXT[id].spray); spr.grav=id==='water'?9.8:0.4; spr.drag=id==='water'?0.3:2.2;
   if(audioOn) clunk(); haptic(0.4,80);
   toast(id==='water'?(vr?'물 양동이를 들었어요. 다른 손도 쥐기 버튼으로 양동이를 잡고, 불 쪽으로 휙 끼얹어요':'물 양동이를 들었어요. 불 가까이 가서 스페이스로 끼얹어요')
-    :vr?`왼손에 ${EXT[id].name}를 들었어요. 오른손으로 노란 안전핀 고리를 잡고(쥐기 버튼) 당겨서 뽑아요`:`${EXT[id].name}를 들었어요. 먼저 안전핀을 뽑아요 (R)`); updatePassUI(); }
+    :vr?`왼손에 ${EXT[id].name}를 들었어요. 오른손 검지 버튼을 눌러 안전핀을 뽑아요`:`${EXT[id].name}를 들었어요. 먼저 안전핀을 뽑아요 (R)`); updatePassUI(); }
 function m2PickNear(){ let best=null, bd=2.2; for(const id in EXT){ const d=Math.hypot(player.x-EXT[id].x,player.z-3.55); if(d<bd&&(M2.rack[id].model.visible||M2.heldId===id)){ bd=d; best=id; } } if(best) m2Pick(best); else toast('소화기 보관함 가까이 가서 E를 눌러요'); }
 function m2Refill(){ M2.charge=1; if(M2.held?.userData.water) M2.held.userData.water.visible=true; if(audioOn) noiseHit(sfxIn,{freq:700,dur:.45,peak:.3}); haptic(0.3,120); toast('양동이에 물을 가득 채웠어요'); updatePassUI(); }
 function m2Drop(){ m2SprayStop();
@@ -2423,15 +2432,16 @@ function m2Grip(c,down){
   c.getWorldPosition(_g1);
   // 든 소화기의 안전핀·노즐 (오른손) — 보관함보다 먼저 본다
   if(M2.heldId&&M2.heldId!=='water'&&M2.noz&&!isLeft(c)){
-    if(!M2.pin&&M2.pinObj){ M2.pinObj.getWorldPosition(_g2); if(_g2.distanceTo(_g1)<0.11){ M2.pinHand=c; c.attach(M2.pinObj); hapticC(c,0.5,60); return true; } }
-    if(!M2.nozHeld){ M2.noz.getWorldPosition(_g2); if(_g2.distanceTo(_g1)<0.16){ c.add(M2.noz); M2.noz.position.set(0,-0.01,-0.07); M2.noz.rotation.set(0,0,0); M2.nozHeld=true; hapticC(c,0.5,80);
-      if(audioOn) clunk(); toast(M2.pin?'노즐을 잡았어요! 불 아래쪽을 겨누고 왼손 검지 버튼으로 손잡이를 꽉 쥐어요':'노즐을 잡았어요. 그런데 안전핀부터 뽑아야 해요'); return true; } } }
+    if(!M2.nozHeld){ M2.noz.getWorldPosition(_g2); const nd=_g2.distanceTo(_g1);
+      if(nd>=0.25&&nd<0.45&&!m2RackNear(_g1)){ toast('조금 더 가까이! 파랗게 빛나는 노즐에 오른손을 대고 쥐기 버튼'); hapticC(c,0.25,50); return true; }
+      if(nd<0.25){ c.add(M2.noz); M2.noz.position.set(0,-0.01,-0.07); M2.noz.rotation.set(0,0,0); M2.nozHeld=true; hapticC(c,0.5,80);
+      if(audioOn) clunk(); toast(M2.pin?'노즐을 잡았어요! 불 아래쪽을 겨누고 검지 버튼을 꾹 눌러 분사해요':'노즐을 잡았어요. 그런데 안전핀부터 뽑아야 해요. 오른손 검지 버튼'); return true; } } }
   // 보관함: 들기 · 내려놓기 · 물 다시 채우기
   const rack=m2RackNear(_g1);
   if(rack){
     if(rack===M2.heldId){ if(rack==='water'&&M2.charge<1) m2Refill(); else { m2Drop(); toast('보관함에 내려놓았어요'); } return true; }
     if(M2.rack[rack].model.visible){
-      if(rack!=='water'&&!isLeft(c)){ toast('소화기는 왼손으로 들어요. 오른손은 안전핀과 노즐을 잡아요'); hapticC(c,0.3,60); return true; }
+      if(rack!=='water'&&!isLeft(c)){ toast('소화기는 왼손으로 들어요. 오른손은 안전핀을 뽑고 노즐을 잡아요'); hapticC(c,0.3,60); return true; }
       m2Pick(rack,c); return true; } }
   if(M2.heldId==='water'&&M2.bucket&&!M2.bucket.two&&c!==M2.bucket.owner){
     M2.held.getWorldPosition(_g2); _g2.y+=0.2; if(_g2.distanceTo(_g1)<0.4){ M2.bucket.two=c; M2.bucket.twoT=0; fireScene.attach(M2.held); hapticC(c,0.4,80); toast('두 손으로 잡았어요! 불 쪽으로 휙 끼얹어요'); return true; } }
@@ -2444,11 +2454,17 @@ function m2BucketOne(){ const B=M2.bucket; if(!B) return; B.two=null; B.twoT=0; 
 // 검지 버튼: 소화기를 든 왼손 = 손잡이 쥐기
 function m2Trigger(c,down){
   if(!renderer.xr.isPresenting){ down?m2SprayStart():m2SprayStop(); return; }
-  if(!down){ if(M2.held&&M2.held.parent===c) m2SprayStop(); return; }
+  if(!down){ if(M2.sprayHand===c){ M2.sprayHand=null; m2SprayStop(); } return; }
   if(!M2.held){ toast('뒤쪽 보관함에서 소화기를 골라요. 손을 대고 쥐기 버튼으로 들어요'); return; }
   if(M2.heldId==='water'){ toast('양동이는 두 손 쥐기 버튼으로 잡고, 불 쪽으로 휙 끼얹어요'); return; }
-  if(M2.held.parent===c) m2SprayStart(); else toast('손잡이는 소화기를 든 왼손 검지 버튼으로 꽉 쥐어요');
+  // 안전핀이 꽂혀 있으면: 오른손 검지 버튼으로 뽑는다
+  if(!M2.pin){ if(!isLeft(c)){ m2PinPull(c); } else { toast('안전핀부터 뽑아요. 오른손 검지 버튼을 눌러요'); hapticC(c,0.3,60); } return; }
+  // 분사: 소화기를 든 손이나 노즐을 쥔 손, 어느 검지 버튼으로도
+  if(M2.held.parent===c||M2.noz?.parent===c){ m2SprayStart(); if(M2.spraying) M2.sprayHand=c; }
+  else { toast('노즐을 잡은 손이나 소화기를 든 손의 검지 버튼을 꾹 눌러요'); hapticC(c,0.3,60); }
 }
+// VR: 오른손 검지 버튼으로 안전핀을 뽑으면 핀이 바닥으로 떨어진다
+function m2PinPull(c){ if(M2.pin) return; const p=M2.pinObj; m2Pin(); if(p&&M2.held){ fireScene.attach(p); M2.loose.push({o:p,v:new THREE.Vector3(rnd(-.3,.3),0.6,rnd(-.3,.3))}); M2.pinObj=null; } hapticC(c,0.6,80); }
 // 두 손 양동이: 손을 앞으로 휙 밀면 물을 끼얹는다
 function m2UpdateBucket(dt,target){ const B=M2.bucket, m=M2.held; if(!B||!m) return;
   B.pourT=Math.max(0,B.pourT-dt); B.warnT=Math.max(0,B.warnT-dt);
@@ -2493,7 +2509,7 @@ function m2UpdateHands(dt,t){
   if(!M2.noz||!M2.held) return;
   const rc=handC('right'); rc.getWorldPosition(_g1);
   const pm=M2.pinObj?.material; if(pm){ pm.emissive.setHex(0xffc928);
-    if(!M2.pin&&!M2.pinHand){ M2.pinObj.getWorldPosition(_g2); const near=_g2.distanceTo(_g1)<0.11; pm.emissiveIntensity=near?1.2:0.3+0.3*Math.sin(t*6); if(near&&!M2.nearPin) hapticC(rc,0.25,40); M2.nearPin=near; }
+    if(!M2.pin&&!M2.pinHand){ pm.emissiveIntensity=0.5+0.5*Math.sin(t*6); }
     else pm.emissiveIntensity=M2.pin?0:0.8; }
   // 핀을 잡고 당기는 중: 제자리에서 12cm 넘게 멀어지면 빠진다
   if(M2.pinHand&&!M2.pin&&M2.pinObj){ _g2.copy(M2.held.userData.pinHome); M2.held.localToWorld(_g2); M2.pinObj.getWorldPosition(_g3); const d=_g2.distanceTo(_g3);
@@ -2503,12 +2519,12 @@ function m2UpdateHands(dt,t){
   if(frame%2===0) m2UpdateHose(); }
 function m2SprayStart(){ if(world!=='fire'||panel.visible) return; if(!M2.held){ toast('먼저 보관함에서 소화기를 골라요'); return; }
   const vr=renderer.xr.isPresenting;
-  if(!M2.pin){ toast(vr?'안전핀을 먼저 뽑아야 손잡이가 눌려요. 오른손으로 노란 고리를 잡고 당겨요':'안전핀을 먼저 뽑아야 손잡이가 눌려요 (R)'); if(audioOn) tone(sfxIn,{f0:220,dur:.08,peak:.2}); return; }
+  if(!M2.pin){ toast(vr?'안전핀을 먼저 뽑아야 손잡이가 눌려요. 오른손 검지 버튼을 눌러요':'안전핀을 먼저 뽑아야 손잡이가 눌려요 (R)'); if(audioOn) tone(sfxIn,{f0:220,dur:.08,peak:.2}); return; }
   if(vr&&M2.heldId!=='water'&&!M2.nozHeld){ toast('오른손으로 호스 끝(노즐)을 먼저 잡아요. 쥐기 버튼'); return; }
   if(M2.charge<=0){ toast(M2.heldId==='water'?'양동이가 비었어요. 보관함에서 다시 채워요 (E)':'소화기가 비었어요. 보관함에서 새것을 골라요'); return; }
   if(M2.spraying) return; M2.spraying=true; M2.pass.squeeze=true; updatePassUI();
   if(audioOn){ M2.sprSnd=loopSnd(NOISE,'bandpass',M2.heldId==='water'?900:2200,.7); setG(M2.sprSnd,M2.heldId==='water'?0.35:0.28); } }
-function m2SprayStop(){ M2.spraying=false; if(M2.sprSnd){ try{ M2.sprSnd.g.gain.setTargetAtTime(0,actx.currentTime,.05); M2.sprSnd.s.stop(actx.currentTime+0.3); }catch(e){} M2.sprSnd=null; } }
+function m2SprayStop(){ M2.spraying=false; M2.sprayHand=null; if(M2.sprSnd){ try{ M2.sprSnd.g.gain.setTargetAtTime(0,actx.currentTime,.05); M2.sprSnd.s.stop(actx.currentTime+0.3); }catch(e){} M2.sprSnd=null; } }
 function m2Crouch(on){ M2.crouch=on; if(renderer.xr.isPresenting) rig.position.y=seatLift()+(on?-0.55:0); toast(on?'낮은 자세':'일어섰어요'); wristDirty=true; }
 function updatePassUI(){ const el=document.getElementById('pass'); el.querySelectorAll('li').forEach(li=>li.classList.toggle('on',!!M2.pass[li.dataset.k]));
   document.getElementById('charge').style.width=`${Math.round(M2.charge*100)}%`;
@@ -3023,7 +3039,7 @@ function gameLoop(){
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real); voiceTick();
   if(vr){ vrFrames++; pollTrigger(); stickHint(dt); } else vrFrames=0;
-  updateVig(dt,vr);
+  updateVig(dt,vr); updateVrTip(real,vr);
   // 비상가방 체험
   if(world==='bag'){
     if(!vr){ if(!panel.visible&&!fader.on) walkDesktop(dt); applyView(); }
