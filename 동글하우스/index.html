@@ -191,20 +191,29 @@ function buildPlace(key){
 // 나무 바닥(집터)은 없다. 섬 어디든 1.2m 칸 줄에 맞춰 벽을 세우고, 바닥은 원하는 칸에만 깐다
 const plot=new THREE.Group(); scene.add(plot);
 const floors=new Map(), TILEC=0xf6dfb6;
-function makeFloor(color){const m=M(color),g=mesh(rbox(C-.02,TT,C-.02,.015),m,null,0,TT/2,0);g.userData.main=[m];return g;}
-function placeFloor(i,k,color,silent){
-  const key=`${i}_${k}`; if(floors.has(key)) return false;
-  const obj=makeFloor(color??TILEC),[x,z]=cellC(i,k); obj.position.set(x,0,z); plot.add(obj);
-  const rec={kind:'tile',key,i,k,color:color??TILEC,obj}; obj.userData.rec=rec; floors.set(key,rec);
-  for(const it of items){const[ci,ck]=cellOf(it.x,it.z);if(ci===i&&ck===k&&it.y<TT){it.y=TT;it.obj.position.y=TT;}}
-  if(!silent){poof(V1.set(x,.2,z),6);SFX.pop();changed();}
+function makeFloor(color,lv){const m=M(color),th=lv?SLAB:TT,g=mesh(rbox(C-(lv?.004:.02),th,C-(lv?.004:.02),.015),m,null,0,th/2,0);g.userData.main=[m];return g;}
+const SLAB=.12, L2=WALLH+SLAB;          // 2층 바닥판 두께, 2층 바닥 높이
+const floors2=new Map(), walls2=new Map(), roofs2=new Map(), stairs=new Map();
+const FL=lv=>lv?floors2:floors, WL=lv=>lv?walls2:walls, RL=lv=>lv?roofs2:roofs, LVY=lv=>lv?L2:FLOOR;
+let buildLv=0, playerLv=0;
+function placeFloor(i,k,color,silent,lv=0){
+  const key=`${i}_${k}`, F=FL(lv); if(F.has(key)) return false;
+  if(lv&&stairCell(i,k)) return false;
+  if(lv&&roofs.has(key)) removeRoof(roofs.get(key));
+  const obj=makeFloor(color??TILEC,lv),[x,z]=cellC(i,k); obj.position.set(x,lv?WALLH:0,z); plot.add(obj);
+  const rec={kind:'tile',key,i,k,lv,color:color??TILEC,obj}; obj.userData.rec=rec; F.set(key,rec); if(lv)buildNav();
+  if(!lv)for(const it of items){const[ci,ck]=cellOf(it.x,it.z);if(ci===i&&ck===k&&it.y<TT){it.y=TT;it.obj.position.y=TT;}}
+  if(!silent){poof(V1.set(x,(lv?L2:0)+.2,z),6);SFX.pop();changed();}
   return true;
 }
-function removeFloor(rec){plot.remove(rec.obj);floors.delete(rec.key);for(const it of items){const[ci,ck]=cellOf(it.x,it.z);if(ci===rec.i&&ck===rec.k&&it.y>0){it.y=0;it.obj.position.y=0;}}}
+function removeFloor(rec){plot.remove(rec.obj);FL(rec.lv).delete(rec.key);if(rec.lv)buildNav();for(const it of items){const[ci,ck]=cellOf(it.x,it.z);if(ci!==rec.i||ck!==rec.k)continue;if(rec.lv?it.y>1:(it.y>0&&it.y<1)){it.y=floorY(it.x,it.z);it.obj.position.y=it.y;}}}
 const gridM=(()=>{const p=[],R=3;for(let i=-R;i<=R;i++)p.push(i*C,0,-R*C,i*C,0,R*C,-R*C,0,i*C,R*C,0,i*C);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   return new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.6,depthWrite:false}));})();
 gridM.visible=false; gridM.renderOrder=5; scene.add(gridM);
 const cellOk=(i,k)=>{const x=-HALF+(i+.5)*C,z=-HALF+(k+.5)*C;return Math.hypot(x,z)<ISL-1.4;};
+// 집 짓기(바닥·벽·지붕·계단)는 섬 가장자리·바다 쪽까지 판 전체 어디든 됨: 이미 같은 것이 있는 곳(두 겹)만 안 됨
+const buildOk=(i,k)=>i>=0&&k>=0&&i<N&&k<N;
+const inGrid=(x,z)=>Math.abs(x)<HALF&&Math.abs(z)<HALF;
 
 // ================= 벽·지붕 =================
 const WALLS={wall:'벽',window:'창문',door:'문',low:'낮은 벽'};
@@ -229,23 +238,24 @@ const edgeKey=e=>`${e.o}${e.i}_${e.k}`;
 function edgeAt(x,z){const fx=(x+HALF)/C,fz=(z+HALF)/C,dz=Math.abs(fz-Math.round(fz)),dx=Math.abs(fx-Math.round(fx));
   return dz<dx?{o:'h',i:clamp(Math.floor(fx),0,N-1),k:Math.round(fz)}:{o:'v',i:Math.round(fx),k:clamp(Math.floor(fz),0,N-1)};}
 function edgePos(e){return e.o==='h'?[-HALF+(e.i+.5)*C,-HALF+e.k*C,0]:[-HALF+e.i*C,-HALF+(e.k+.5)*C,Math.PI/2];}
-function placeWall(e,type,color,silent){
-  const key=edgeKey(e), old=walls.get(key);
+function placeWall(e,type,color,silent,lv=0){
+  const key=edgeKey(e), Wm=WL(lv), old=Wm.get(key);
   if(old){ if(old.type===type&&!silent) return false; plot.remove(old.obj); }
   const col=color??old?.color??0xfff3e0, obj=makeWall(type,col), [x,z,ry]=edgePos(e);
-  obj.position.set(x,FLOOR,z); obj.rotation.y=ry; plot.add(obj);
-  const rec={kind:'wall',key,e,type,color:col,obj}; obj.userData.rec=rec; walls.set(key,rec);
+  obj.position.set(x,lv?L2-.07:FLOOR,z); obj.rotation.y=ry; plot.add(obj);
+  const rec={kind:'wall',key,e,type,lv,color:col,obj}; obj.userData.rec=rec; Wm.set(key,rec);
   rebuildPillars(); buildNav();
-  if(!silent){ poof(V1.set(x,FLOOR+1.2,z),8); SFX.pop(); changed(); friendChat('wall'); }
+  if(!silent){ poof(V1.set(x,LVY(lv)+1.2,z),8); SFX.pop(); changed(); friendChat('wall'); }
   return true;
 }
-function removeWall(rec){ plot.remove(rec.obj); walls.delete(rec.key); rebuildPillars(); buildNav(); }
+function removeWall(rec){ plot.remove(rec.obj); WL(rec.lv).delete(rec.key); rebuildPillars(); buildNav(); }
 function rebuildPillars(){
-  pillarG.clear(); const h=new Map();
-  for(const w of walls.values()){ const e=w.e, hh=w.type==='low'?1.0:WALLH;
+  pillarG.clear();
+  for(const lv of[0,1]){const h=new Map(),y0=LVY(lv);
+  for(const w of WL(lv).values()){ const e=w.e, hh=w.type==='low'?1.0:WALLH;
     const pts=e.o==='h'?[[e.i,e.k],[e.i+1,e.k]]:[[e.i,e.k],[e.i,e.k+1]];
     for(const p of pts){const k=p.join(); h.set(k,Math.max(h.get(k)||0,hh));} }
-  for(const[k,hh]of h){const[i,j]=k.split(',').map(Number),x=-HALF+i*C,z=-HALF+j*C; cyl(.1,hh+.04,mc(0xffffff),pillarG,x,FLOOR+(hh+.04)/2,z); ball(.11,mc(0xffffff),pillarG,x,FLOOR+hh+.04,z);}
+  for(const[k,hh]of h){const[i,j]=k.split(',').map(Number),x=-HALF+i*C,z=-HALF+j*C; cyl(.1,hh+.04,mc(0xffffff),pillarG,x,y0+(hh+.04)/2,z); ball(.11,mc(0xffffff),pillarG,x,y0+hh+.04,z);}}
 }
 // ---- 지붕 조각: 칸마다 하나씩 벽 위에 올린다 ----
 const ROOFS={flat:'평평',slope:'비탈',peak:'뾰족',dome:'동글',chim:'굴뚝'};
@@ -260,21 +270,56 @@ function makeRoofPiece(type,color){
   if(type==='chim'){ box(.4,.9,.4,mc(0xd98d6b),g,.22,.55,.22,.06); box(.5,.1,.5,mc(0xffffff),g,.22,1.02,.22,.04); }
   return g;
 }
-function placeRoof(i,k,type,ry,color,silent){
-  const key=`${i}_${k}`, old=roofs.get(key);
+function placeRoof(i,k,type,ry,color,silent,lv=0){
+  const key=`${i}_${k}`, Rm=RL(lv), old=Rm.get(key), Y=LVY(lv)+WALLH;
   if(old){ if(!silent&&old.type===type&&Math.abs(old.ry-ry)<.01) return false; plot.remove(old.obj); }
   const col=color??old?.color??0xff8a8a, obj=makeRoofPiece(type,col), [x,z]=cellC(i,k);
-  obj.position.set(x,ROOFY,z); obj.rotation.y=ry; plot.add(obj);
-  const rec={kind:'roof',key,i,k,type,ry,color:col,obj}; obj.userData.rec=rec; roofs.set(key,rec);
-  if(!silent){ poof(V1.set(x,ROOFY+.4,z),8); SFX.pop(); changed(); }
+  obj.position.set(x,Y,z); obj.rotation.y=ry; plot.add(obj);
+  const rec={kind:'roof',key,i,k,type,ry,lv,color:col,obj}; obj.userData.rec=rec; Rm.set(key,rec);
+  if(!silent){ poof(V1.set(x,Y+.4,z),8); SFX.pop(); changed(); }
   return true;
 }
-function removeRoof(rec){ plot.remove(rec.obj); roofs.delete(rec.key); }
+function removeRoof(rec){ plot.remove(rec.obj); RL(rec.lv).delete(rec.key); }
+// ---- 계단: 1층 칸에서 앞쪽으로 2칸을 차지하며 2층 바닥 높이까지 올라간다 ----
+const STAIRN=12;
+function makeStair(color){const g=new THREE.Group(),m=M(color),w=mc(0xffffff),run=2*C/STAIRN;g.userData.main=[m];
+  for(let n=0;n<STAIRN;n++){const h=L2*(n+1)/STAIRN;box(C-.1,h,run+.01,m,g,0,h/2,-C/2+run*(n+.5),.03);box(C-.08,.04,run*.5,w,g,0,h-.01,-C/2+run*(n+.75),.015);}
+  for(const s of[-1,1]){rod(.035,s*(C/2-.06),.85,-C/2+.1,s*(C/2-.06),L2+.85,1.5*C-.05,w,g);for(let n=0;n<=4;n++){const z=-C/2+.1+n*(2*C-.15)/4,y=L2*(z+C/2)/(2*C);rod(.025,s*(C/2-.06),y,z,s*(C/2-.06),y+.85,z,w,g);}}
+  return g;}
+const stairDir=ry=>[Math.round(Math.sin(ry)),Math.round(Math.cos(ry))];
+function stairCells(i,k,ry){const[a,b]=stairDir(ry);return[[i,k],[i+a,k+b]];}
+function stairCell(i,k){for(const s of stairs.values())for(const[a,b]of stairCells(s.i,s.k,s.ry))if(a===i&&b===k)return s;return null;}
+function placeStair(i,k,ry,color,silent){
+  const cells=stairCells(i,k,ry); if(cells.some(([a,b])=>!buildOk(a,b)||stairCell(a,b)))return false;
+  for(const[a,b]of cells){const f=floors2.get(`${a}_${b}`);if(f)removeFloor(f);const r=roofs.get(`${a}_${b}`);if(r)removeRoof(r);}
+  const col=color??0xffc98a,obj=makeStair(col),[x,z]=cellC(i,k);obj.position.set(x,0,z);obj.rotation.y=ry;plot.add(obj);
+  const key=`${i}_${k}`,rec={kind:'stair',key,i,k,ry,color:col,obj};obj.userData.rec=rec;stairs.set(key,rec);buildNav();
+  if(!silent){poof(V1.set(x,1,z),10);SFX.pop();changed();say('계단을 놓았어! 계단 끝에 [2층] 바닥이 있어야 올라가서 걸을 수 있어.',5);}
+  return true;}
+function removeStair(rec){plot.remove(rec.obj);stairs.delete(rec.key);buildNav();for(const p of pets)if(p.climb){p.climb=null;relocate(p);}}
+// ---- 동물이 계단으로 층을 오가기 ----
+function stairEntry(s,lv){const[a,b]=stairDir(s.ry);return lv?[s.i+2*a,s.k+2*b]:[s.i-a,s.k-b];}
+function stairPts(s,up){const[cx,cz]=cellC(s.i,s.k),fx=Math.sin(s.ry),fz=Math.cos(s.ry),bot=[cx-fx*(C/2-.05),cz-fz*(C/2-.05)],top=[cx+fx*(1.5*C-.05),cz+fz*(1.5*C-.05)];
+  const[ui,uk]=stairEntry(s,1),[di,dk]=stairEntry(s,0);return up?[bot,top,cellC(ui,uk)]:[top,bot,cellC(di,dk)];}
+function goLevel(p,lv,then,run){const from=p.lv||0;if(from===lv){then&&then();return true;}
+  const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),prev=bfs(si,sk,petMask(p),from);
+  let best=null,bd=1e9;for(const s of stairs.values()){const[fi,fk]=stairEntry(s,from),[ti,tk]=stairEntry(s,lv);
+    if(fi<0||fk<0||fi>=N||fk>=N||ti<0||tk<0||ti>=N||tk>=N)continue;if(!(lv?nav.a2:nav.allowed)[tk*N+ti])continue;if(prev[fk*N+fi]===-2)continue;
+    const[x,z]=cellC(fi,fk),d=Math.hypot(x-pos.x,z-pos.z);if(d<bd){bd=d;best=s;}}
+  if(!best)return false;const[fi,fk]=stairEntry(best,from),[ex,ez]=cellC(fi,fk);
+  walkTo(p,ex,ez,()=>{p.state='climb';p.climb={pts:stairPts(best,lv===1),lv,then};},run);p.nav=null;return true;}
+function goTo(p,x,z,lv,then,run){if((p.lv||0)===lv){walkTo(p,x,z,then,run);return true;}return goLevel(p,lv,()=>walkTo(p,x,z,then,run),run);}
+function stairH(x,z){let best=-1;for(const s of stairs.values()){const[cx,cz]=cellC(s.i,s.k),fx=Math.sin(s.ry),fz=Math.cos(s.ry),dx=x-cx,dz=z-cz,sl=dx*fx+dz*fz+C/2,u=dx*fz-dz*fx;
+  if(sl<-.05||sl>2*C+.05||Math.abs(u)>C/2)continue;best=Math.max(best,L2*clamp(sl/(2*C),0,1));}return best;}
+// 발밑 높이: 땅(바다·부두), 계단, 2층 바닥 중 지금 발에서 한 걸음(.55) 안에 있는 가장 높은 곳
+function surfaceAt(x,z,feet){let h=groundAt(x,z);const st=stairH(x,z);if(st>h&&st<=feet+.55)h=st;
+  if(Math.abs(x)<HALF&&Math.abs(z)<HALF){const[i,k]=cellOf(x,z);if(h<0&&floors.has(`${i}_${k}`))h=0;if(floors2.has(`${i}_${k}`)&&L2>h&&L2<=feet+.55)h=L2;}return h;}
 const roofRot=()=>{const q=Math.PI/2,r=Math.round(ghostRot/q)*q;return ((r%(Math.PI*2))+Math.PI*2)%(Math.PI*2);};
 // 지붕 칸 고르기: 위를 가리키면 지붕 높이, 아래를 가리키면 그 바닥 칸 위
-function roofCellHit(r){const o=r.origin,d=r.direction;let t;
-  if(d.y>.02&&o.y<ROOFY)t=(ROOFY-o.y)/d.y; else if(d.y<-.015)t=(FLOOR-o.y)/d.y; else return null;
-  const x=o.x+d.x*t,z=o.z+d.z*t; if(t>30||!inPlot(x,z))return null; const[i,k]=cellOf(x,z); return{i,k,t};}
+function roofCellHit(r,lv=0){const o=r.origin,d=r.direction,base=LVY(lv),top=base+WALLH;let t;
+  if(d.y>.02&&o.y<top)t=(top-o.y)/d.y; else if(d.y<-.015&&o.y>base)t=(base-o.y)/d.y; else if(d.y<-.015)t=(top-o.y)/d.y; else return null;
+  if(t<0)return null;
+  const x=o.x+d.x*t,z=o.z+d.z*t; if(t>30||!inGrid(x,z))return null; const[i,k]=cellOf(x,z); return{i,k,t};}
 
 // ---- 동물 길찾기: 6x6 칸. 벽·창문·낮은 벽은 못 지나가고 문만 지나간다.
 //      벽으로 둘러싼 집이 있으면 집 안 칸에서만, 없으면 나무 바닥(집터) 안에서만 다닌다 ----
@@ -283,7 +328,7 @@ const cellOf=(x,z)=>[clamp(Math.floor((x+HALF)/C),0,N-1),clamp(Math.floor((z+HAL
 const cellC=(i,k)=>[-HALF+(i+.5)*C,-HALF+(k+.5)*C];
 const inPlot=(x,z)=>{if(Math.abs(x)>=HALF||Math.abs(z)>=HALF)return false;const[i,k]=cellOf(x,z);return cellOk(i,k);};
 const edgeBetween=(i,k,di,dk)=>di===1?`v${i+1}_${k}`:di===-1?`v${i}_${k}`:dk===1?`h${i}_${k+1}`:`h${i}_${k}`;
-let nav={allowed:new Uint8Array(N*N),house:false}, navVer=0;
+let nav={allowed:new Uint8Array(N*N),a2:new Uint8Array(N*N),house:false}, navVer=0;
 function buildNav(){
   // 바깥에서 벽(문 포함)을 넘지 않고 닿는 칸 = 집 밖
   const out=new Uint8Array(N*N), q=[];
@@ -291,15 +336,19 @@ function buildNav(){
   while(q.length){const[i,k]=q.pop();for(const[di,dk]of DIRS){const ni=i+di,nk=k+dk;if(ni<0||nk<0||ni>=N||nk>=N||out[nk*N+ni])continue;if(walls.has(edgeBetween(i,k,di,dk)))continue;out[nk*N+ni]=1;q.push([ni,nk]);}}
   const allowed=new Uint8Array(N*N); let house=false; for(let j=0;j<N*N;j++){allowed[j]=out[j]?0:1;if(allowed[j])house=true;}
   if(!house) for(let i=0;i<N;i++)for(let k=0;k<N;k++)allowed[k*N+i]=cellOk(i,k)?1:0;   // 집이 없으면 섬 전체
-  nav={allowed,house}; navVer++;
+  const a2=new Uint8Array(N*N);
+  if(typeof stairs!=='undefined'){for(const s of stairs.values())for(const[a,b]of stairCells(s.i,s.k,s.ry))if(a>=0&&b>=0&&a<N&&b<N)allowed[b*N+a]=0;
+    for(const t of floors2.values())a2[t.k*N+t.i]=1;}
+  nav={allowed,house,a2}; navVer++;
 }
-function passable(i,k,di,dk){const w=walls.get(edgeBetween(i,k,di,dk));return !w||w.type==='door';}
-function bfs(si,sk,mask=nav.allowed){const prev=new Int16Array(N*N).fill(-2);prev[sk*N+si]=-1;const q=[[si,sk]];
-  while(q.length){const[i,k]=q.shift();for(const[di,dk]of DIRS){const ni=i+di,nk=k+dk;if(ni<0||nk<0||ni>=N||nk>=N)continue;const j=nk*N+ni;if(prev[j]!==-2||!mask[j]||!passable(i,k,di,dk))continue;prev[j]=k*N+i;q.push([ni,nk]);}}
+function passable(i,k,di,dk,lv=0){const w=WL(lv).get(edgeBetween(i,k,di,dk));return !w||w.type==='door';}
+function bfs(si,sk,mask=nav.allowed,lv=0){const prev=new Int16Array(N*N).fill(-2);prev[sk*N+si]=-1;const q=[[si,sk]];
+  while(q.length){const[i,k]=q.shift();for(const[di,dk]of DIRS){const ni=i+di,nk=k+dk;if(ni<0||nk<0||ni>=N||nk>=N)continue;const j=nk*N+ni;if(prev[j]!==-2||!mask[j]||!passable(i,k,di,dk,lv))continue;prev[j]=k*N+i;q.push([ni,nk]);}}
   return prev;}
-function canReach(p,x,z){if(!inPlot(x,z))return false;const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),[i,k]=cellOf(x,z);return bfs(si,sk)[k*N+i]!==-2;}
+const petMask=p=>p.lv?nav.a2:nav.allowed;
+function canReach(p,x,z){if(!inPlot(x,z))return false;const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),[i,k]=cellOf(x,z);return bfs(si,sk,petMask(p),p.lv||0)[k*N+i]!==-2;}
 function navGoal(p,x,z){
-  const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),prev=bfs(si,sk,p.mask||nav.allowed); let best=sk*N+si,bd=1e9;
+  const pos=p.v.g.position,[si,sk]=cellOf(pos.x,pos.z),prev=bfs(si,sk,p.mask||petMask(p),p.lv||0); let best=sk*N+si,bd=1e9;
   for(let j=0;j<N*N;j++){if(prev[j]===-2)continue;const x0=-HALF+(j%N)*C,z0=-HALF+((j/N)|0)*C,dx=Math.max(x0-x,0,x-x0-C),dz=Math.max(z0-z,0,z-z0-C),d=dx*dx+dz*dz;if(d<bd){bd=d;best=j;}}
   const pts=[[x,z]]; let j=best;
   while(prev[j]>=0){const pj=prev[j],ci=j%N,ck=(j/N)|0,pi=pj%N,pk=(pj/N)|0;   // 칸 사이 줄의 가운데(문 자리)를 지나간다
@@ -315,9 +364,10 @@ function navStep(p,x,z,dt,speed,stop=.25){
   return moveToward(p,last[0],last[1],dt,speed,stop);
 }
 function relocate(p){
-  const pos=p.v.g.position; let best=0,bd=1e9;
-  for(let j=0;j<N*N;j++){if(!nav.allowed[j])continue;const[x,z]=cellC(j%N,(j/N)|0),d=Math.hypot(x-pos.x,z-pos.z);if(d<bd){bd=d;best=j;}}
-  const[x,z]=cellC(best%N,(best/N)|0); pos.set(x,FLOOR,z); p.nav=null; p.state='idle'; p.timer=.5; p.bed=null;
+  const pos=p.v.g.position; let best=-1,bd=1e9;
+  if(p.lv&&!nav.a2.includes(1))p.lv=0; const mk=petMask(p);
+  for(let j=0;j<N*N;j++){if(!mk[j])continue;const[x,z]=cellC(j%N,(j/N)|0),d=Math.hypot(x-pos.x,z-pos.z);if(d<bd){bd=d;best=j;}}
+  if(best<0)best=0; const[x,z]=cellC(best%N,(best/N)|0); pos.set(x,p.lv?L2:FLOOR,z); p.nav=null; p.state='idle'; p.timer=.5; p.bed=null; p.climb=null;
   if(ballS.held===p){ballS.held=null;ballS.live=false;ballS.m.position.set(x,FLOOR+.1,z);}
   poof(V1.set(x,FLOOR+.4,z),8);
 }
@@ -326,6 +376,11 @@ G.cone4r=new THREE.ConeGeometry(Math.SQRT1_2,1,4,1); G.cone4r.rotateY(Math.PI/4)
 
 // ================= 가구 =================
 const W=0xffffff;
+let _signT=null;
+function signDraw(x){x.clearRect(0,0,512,256);x.fillStyle='#fff6fb';x.beginPath();x.roundRect(8,8,496,240,60);x.fill();x.lineWidth=10;x.strokeStyle='#ff8fc4';x.stroke();
+  x.fillStyle='#ff6fa8';const hrt=(cx,cy,r)=>{x.beginPath();x.moveTo(cx,cy+r*.9);x.bezierCurveTo(cx-r*1.6,cy-r*.2,cx-r*.6,cy-r*1.4,cx,cy-r*.45);x.bezierCurveTo(cx+r*.6,cy-r*1.4,cx+r*1.6,cy-r*.2,cx,cy+r*.9);x.fill();};hrt(70,128,26);hrt(442,128,26);
+  x.fillStyle='#5a3f7a';x.font=`96px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.fillText('내 방',256,136);}
+function signTex(){return _signT||(_signT=canvasTex(512,256,signDraw));}
 const ITEMS=[
  {id:'bed',name:'침대',c:0x7cb8ff,b:(g,m)=>{box(1,.32,2,m,g,0,.2,0,.08);box(.92,.2,1.86,mc(W),g,0,.44,0,.08);box(.6,.14,.34,mc(W),g,0,.6,-.68,.07);box(.96,.1,1.1,mc(0xffd6e7),g,0,.57,.33,.05);box(1.04,.95,.14,m,g,0,.5,-1,.07);ball(.09,m,g,-.45,1.02,-1);ball(.09,m,g,.45,1.02,-1);}},
  {id:'sofa',name:'소파',c:0xffa94d,b:(g,m)=>{box(1.6,.36,.8,m,g,0,.28,0,.12);box(1.6,.62,.24,m,g,0,.6,-.3,.12);for(const s of[-1,1]){box(.24,.52,.8,m,g,s*.72,.42,0,.12);box(.62,.14,.56,mc(0xfff6e0),g,s*.34,.52,.06,.07);}}},
@@ -343,6 +398,7 @@ const ITEMS=[
  {id:'toybox',name:'장난감 상자',c:0xffe27a,b:(g,m)=>{box(.75,.45,.48,m,g,0,.225,0,.08);box(.79,.08,.52,mc(W),g,0,.47,0,.04);ball(.09,mc(0xff8a8a),g,-.18,.58,0);ball(.07,mc(0x7cb8ff),g,.15,.56,.05);}},
  {id:'tree',name:'나무',c:0x6cc46a,b:(g,m)=>{cyl(.15,1.4,mc(0x9b6a43),g,0,.7,0);ball(.75,m,g,0,1.9,0);ball(.5,m,g,.4,1.6,.2);ball(.45,m,g,-.35,1.65,-.2);for(let i=0;i<4;i++)ball(.07,mc(0xff6b6b),g,Math.cos(i*1.6)*.66,1.7+(i%2)*.3,Math.sin(i*1.6)*.66);}},
  {id:'flowers',name:'꽃밭',c:0xff9de0,b:(g,m)=>{const r=rng(9);for(let i=0;i<8;i++){const x=(r()-.5)*.8,z=(r()-.5)*.8;cyl(.015,.3,mc(0x4fa95a),g,x,.15,z);ball(.075,i%3?m:mc(0xffd23f),g,x,.32,z);}}},
+ {id:'myroom',name:'내 방',c:0xffa6d6,b:(g,m)=>{const w=mc(W);cyl(.05,1.0,w,g,0,.5,0);cyl(.22,.05,w,g,0,.025,0);box(.86,.46,.07,m,g,0,1.18,0,.08);const pl=mesh(G.plane,new THREE.MeshBasicMaterial({map:signTex(),transparent:true}),g,0,1.18,.04,.76,.38,1);pl.renderOrder=2;const bk=pl.clone();bk.position.z=-.04;bk.rotation.y=Math.PI;g.add(bk);ball(.07,mc(0xffd23f),g,0,1.47,0);}},
  {id:'rock',name:'바위',c:0xb8b2a8,b:(g,m)=>{ball(.45,m,g,0,.2,0,1.2,.75,1);ball(.3,m,g,.38,.12,.15,1,.7,1);ball(.22,m,g,-.32,.1,-.1,1,.8,1);}},
 ];
 // ================= 놀이기구 =================
@@ -536,9 +592,9 @@ function addPet(type,o={}){
   const v=makePet(type), used=pets.map(p=>p.name), free=NAMES.filter(n=>!used.includes(n));
   const p={type,name:o.name||free[Math.floor(Math.random()*free.length)]||PETS[type].name,full:o.full??40,fun:o.fun??60,love:o.love??50,hearts:o.hearts??0,v,
     state:'idle',timer:1,target:null,onArrive:null,phase:Math.random()*6,blinkT:2,hover:0,patCD:0,tagKey:'',demo:!!o.demo};
-  const[fx,fz]=front(1.6); v.g.position.set(o.x??fx,0,o.z??fz); v.g.position.y=floorY(v.g.position.x,v.g.position.z);
+  const[fx,fz]=front(1.6); p.lv=o.lv??(o.x==null?playerLv:0); v.g.position.set(o.x??fx,0,o.z??fz); v.g.position.y=p.lv?L2:floorY(v.g.position.x,v.g.position.z);
   v.g.rotation.y=o.ry??Math.random()*6; v.g.userData.rec={kind:'pet',pet:p}; scene.add(v.g); pets.push(p);
-  {const q=v.g.position,[ci,ck]=cellOf(q.x,q.z);if(!o.demo&&(!inPlot(q.x,q.z)||!nav.allowed[ck*N+ci]))relocate(p);}
+  {const q=v.g.position,[ci,ck]=cellOf(q.x,q.z);if(!o.demo&&(!inPlot(q.x,q.z)||!petMask(p)[ck*N+ci]))relocate(p);}
   if(!o.name){poof(V1.copy(v.g.position).setY(v.g.position.y+.4),12);hearts(v.g.position,5);petSound(p);changed();friendChat('pet',true);}
   return p;
 }
@@ -600,6 +656,9 @@ function updateFriend(dt,t){
       if(pets.length&&r<.5){f.queue=[pets[Math.floor(Math.random()*pets.length)]];f.task='pat';nextPet();}else if(r<.75){f.state='dance';f.timer=3;}else friendChat('idle',true);}}
   }
   else if(f.state==='ride'){if(!pose||pose.kind!=='ride')f.state='follow';}
+  else if(f.state==='up'){camera.getWorldDirection(V2);V2.y=0;V2.normalize();const tx=h.x+V2.z*1.1+V2.x*.8,tz=h.z-V2.x*1.1+V2.z*.8;
+    let ok=false;if(Math.abs(tx)<HALF&&Math.abs(tz)<HALF){const[i,k]=cellOf(tx,tz);ok=floors2.has(`${i}_${k}`);}
+    if(ok&&Math.hypot(tx-pos.x,tz-pos.z)>.5)moving=moveToward(f,tx,tz,dt,dP>3?2.6:1.6,.4);else face(h.x,h.z);}
   else if(f.state==='wait'){face(h.x,h.z);}
   else if(f.state==='goPet'){const p=f.pet;
     if(!p||!pets.includes(p))nextPet();
@@ -612,7 +671,7 @@ function updateFriend(dt,t){
   else if(f.state==='happy'){f.timer-=dt;if(f.timer<=0){if(f.queue.length)nextPet();else f.state=f.wait?'wait':'follow';}}
   else if(f.state==='sleep'){if(!pose){f.state='happy';f.timer=1;friendSay('좋은 아침! 잘 잤다~',3,false);}else if(Math.random()<dt*.8)spawn(TEX.zzz,V1.copy(pos).setY(1.1),V2.set(.1,.3,0),1.6,.15);}
   // 몸짓
-  pos.y+=(floorY(pos.x,pos.z)-pos.y)*Math.min(1,dt*12);
+  pos.y+=((f.state==='up'?L2:floorY(pos.x,pos.z))-pos.y)*Math.min(1,dt*12);
   f.phase+=dt*(moving?10:2);
   const b=v.body; let by=0;
   if(moving){by=Math.abs(Math.sin(f.phase))*.06;v.legs[0].rotation.x=Math.sin(f.phase)*.6;v.legs[1].rotation.x=-Math.sin(f.phase)*.6;v.arms[0].rotation.x=-Math.sin(f.phase)*.6;if(f.state!=='throw')v.arms[1].rotation.x=Math.sin(f.phase)*.6;v.arms[0].rotation.z=v.arms[1].rotation.z=0;}
@@ -638,13 +697,15 @@ function feed(p,from){
   SFX.boing(); const f=ball(.08,mc(0xc58b4e),scene,from.x,from.y,from.z); petCenter(p,V2);
   shots.push({m:f,a:from.clone(),b:V2.clone(),t:0,dur:.55,done:()=>{scene.remove(f);p.full=Math.min(100,p.full+40);p.love=Math.min(100,p.love+5);addHearts(p,1);p.state='eat';p.timer=1.6;SFX.munch();hearts(p.v.g.position,2);st.stats.fed++;p.hover=2.5;changed();}});
 }
-function bowlFor(p){let best=null,bd=1e9;for(const it of items)if(it.id==='bowl'&&it.filled&&canReach(p,it.x,it.z)){const d=Math.hypot(it.x-p.v.g.position.x,it.z-p.v.g.position.z);if(d<bd){bd=d;best=it;}}return best;}
+function bowlFor(p){let best=null,bd=1e9;for(const it of items)if(it.id==='bowl'&&it.filled&&(it.y>1?1:0)===(p.lv||0)&&canReach(p,it.x,it.z)){const d=Math.hypot(it.x-p.v.g.position.x,it.z-p.v.g.position.z);if(d<bd){bd=d;best=it;}}return best;}
 function petThink(p){
   const pos=p.v.g.position, h=headPos(), dPlayer=Math.hypot(h.x-pos.x,h.z-pos.z), r=Math.random();
-  if(ballS.free&&ballS.live&&!ballS.held&&ballS.chasers<2){ballS.chasers++;p.state='fetch';return;}
+  const away=(p.lv||0)!==playerLv;
+  if(ballS.free&&ballS.live&&!ballS.held&&ballS.chasers<2&&(p.lv||0)===(ballS.m.position.y>1.5?1:0)){ballS.chasers++;p.state='fetch';return;}
   const bw=p.full<70&&bowlFor(p); if(bw){walkTo(p,bw.x+Math.sin(bw.ry)*.35,bw.z+Math.cos(bw.ry)*.35,()=>{if(bw.filled){bw.filled=false;bw.obj.userData.food.visible=false;p.full=100;p.state='eat';p.timer=2.2;SFX.munch();changed();}});return;}
-  if(dPlayer>7||(p.full<30||p.fun<30||p.love<30)&&dPlayer>2.2){const a=Math.random()*6;walkTo(p,h.x+Math.cos(a)*1.3,h.z+Math.sin(a)*1.3);return;}
-  const bed=items.find(i=>i.id==='petbed'&&!pets.some(q=>q!==p&&q.bed===i)&&canReach(p,i.x,i.z));
+  if(dPlayer>7||away&&r<.45||(p.full<30||p.fun<30||p.love<30)&&(dPlayer>2.2||away)){const a=Math.random()*6;if(goTo(p,h.x+Math.cos(a)*1.3,h.z+Math.sin(a)*1.3,playerLv))return;}
+  if(stairs.size&&r>.93&&goLevel(p,1-(p.lv||0),()=>{p.state='happy';p.timer=.6;}))return;
+  const bed=items.find(i=>i.id==='petbed'&&(i.y>1?1:0)===(p.lv||0)&&!pets.some(q=>q!==p&&q.bed===i)&&canReach(p,i.x,i.z));
   if(bed&&r<.12){walkTo(p,bed.x,bed.z,()=>{p.state='sleep';p.timer=9+Math.random()*6;p.bed=bed;});return;}
   if(r<.2){p.state='sit';p.timer=2+Math.random()*3;return;}
   const a=Math.random()*6,d=1+Math.random()*3; let x=pos.x+Math.cos(a)*d,z=pos.z+Math.sin(a)*d; const L=Math.hypot(x,z); if(L>ISL-2){x*=(ISL-2)/L;z*=(ISL-2)/L;}
@@ -654,7 +715,7 @@ function updatePet(p,dt){
   const v=p.v,g=v.g,pos=g.position,t=performance.now()/1000;
   p.full=Math.max(0,p.full-dt/5); p.fun=Math.max(0,p.fun-dt/4); p.love=Math.max(0,p.love-dt/6); p.patCD-=dt; p.hover-=dt; p.delArm=(p.delArm||0)-dt;
   if(p.beaconT>0){p.beaconT-=dt;const bc=beacon(p);bc.visible=true;bc.userData.ar.position.y=1.4+Math.abs(Math.sin(t*5))*.2;}else if(p.v.bc)p.v.bc.visible=false;
-  if(!p.demo){const[ci,ck]=cellOf(pos.x,pos.z);if(!inPlot(pos.x,pos.z)||!nav.allowed[ck*N+ci])relocate(p);}
+  if(!p.demo&&p.state!=='climb'&&!(p.state==='walk'&&p.onArrive&&p.climbWalk)){const[ci,ck]=cellOf(pos.x,pos.z);if(!inPlot(pos.x,pos.z)||!petMask(p)[ck*N+ci])relocate(p);}
   let moving=false;
   if(p.state!=='sleep') p.bed=null;
   if(p.state==='fetch'){
@@ -663,10 +724,11 @@ function updatePet(p,dt){
     else if(ballS.free){const b=ballS.m.position;if(navStep(p,b.x,b.z,dt,2.6,.3))moving=true;else if(Math.hypot(b.x-pos.x,b.z-pos.z)<.6){ballS.held=p;ballS.free=false;SFX.click();}else ballAway();}
     else{ // 공이 아직 날아가는 중
       const b=ballS.m.position; moving=navStep(p,b.x,b.z,dt,1.5,1.0);}
+  }else if(p.state==='climb'){const c=p.climb;if(!c){p.state='idle';p.timer=.5;}else{const pt=c.pts[0];moving=true;if(!moveToward(p,pt[0],pt[1],dt,1.2,.06)){c.pts.shift();if(!c.pts.length){p.lv=c.lv;p.climb=null;p.nav=null;p.state='idle';p.timer=.3;if(c.then)c.then();}}}
   }else if(p.state==='walk'){ if(navStep(p,p.target[0],p.target[1],dt,p.run?2.4:1.3)) moving=true; else{const f=p.onArrive;p.state='idle';p.timer=.8+Math.random()*2;p.onArrive=null;if(f)f();} }
   else{ p.timer-=dt; if(p.timer<=0){ if(p.state==='sleep'){p.state='happy';p.timer=.8;} else {p.state='idle';petThink(p);} } }
   // 바닥 높이
-  const fy=p.state==='sleep'&&p.bed?p.bed.y+.1:floorY(pos.x,pos.z); pos.y+=(fy-pos.y)*Math.min(1,dt*12);
+  let fy=p.state==='sleep'&&p.bed?p.bed.y+.1:p.lv?L2:floorY(pos.x,pos.z); if(p.state==='climb'){const st=stairH(pos.x,pos.z);fy=st>=0?st:pos.y;} pos.y+=(fy-pos.y)*Math.min(1,dt*12);
   // 몸짓
   p.phase+=dt*(moving?(p.run||p.state==='fetch'?13:9):2);
   const b=v.body; let by=0,sy=1,sx=1,ry=0;
@@ -719,7 +781,7 @@ function updateBall(dt){
   if(ballS.held){const p=ballS.held,h=p.v.head;h.getWorldPosition(V1);V2.set(0,-.12,.22).applyQuaternion(p.v.g.quaternion);m.position.copy(V1).add(V2);return;}
   if(!ballS.flying) return;
   ballS.vel.y-=9.8*dt; m.position.addScaledVector(ballS.vel,dt);
-  const gy=floorY(m.position.x,m.position.z)+.1; if(m.position.y<gy){m.position.y=gy;ballS.vel.y*=-.45;ballS.vel.x*=.8;ballS.vel.z*=.8;if(Math.abs(ballS.vel.y)<.6)ballS.vel.y=0;}
+  const gy=(m.position.y>L2-.3&&Math.abs(m.position.x)<HALF&&Math.abs(m.position.z)<HALF&&floors2.has(cellOf(m.position.x,m.position.z).join('_'))?L2:floorY(m.position.x,m.position.z))+.1; if(m.position.y<gy){m.position.y=gy;ballS.vel.y*=-.45;ballS.vel.x*=.8;ballS.vel.z*=.8;if(Math.abs(ballS.vel.y)<.6)ballS.vel.y=0;}
   const L=Math.hypot(m.position.x,m.position.z); if(L>ISL-1){m.position.x*=(ISL-1)/L;m.position.z*=(ISL-1)/L;ballS.vel.x*=-.5;ballS.vel.z*=-.5;}
   m.rotation.x+=ballS.vel.z*dt*4; m.rotation.z-=ballS.vel.x*dt*4;
   if(m.position.y<=gy+.01&&Math.hypot(ballS.vel.x,ballS.vel.z)<.4){ballS.flying=false;ballS.free=true;if(!pets.some(p=>p.state==='fetch')){ballS.chasers=0;}}
@@ -837,16 +899,19 @@ function drawUI(){
     x.fillStyle='#6a5f86';x.font=`32px ${FONT}`;x.textAlign='left';x.fillText('지붕',36,346);x.fillText('장소',36,462);x.textAlign='center';
     Object.entries(ROOFS).forEach(([k,n],i)=>B('r'+k,140+i*172,310,160,74,'#ff9f6b',n,()=>{tool={kind:'roof',type:k};lastBuild=tool;},{on:tool.kind==='roof'&&tool.type===k,fs:32}));
     Object.entries(PLACES).forEach(([k,P],i)=>B('p'+k,140+i*285,426,265,74,'#5aa9ff',P.name,()=>{if(k!==place)switchPlace(k);},{on:place===k,fs:34}));
-    hint('벽은 줄에, 바닥·지붕은 칸에 놓아요 · {돌리기}: 방향');
+    x.fillStyle='#6a5f86';x.font=`32px ${FONT}`;x.textAlign='left';x.fillText('층',36,546);x.textAlign='center';
+    [['1층',0],['2층',1]].forEach(([n,lv],i)=>B('lv'+lv,140+i*190,512,175,66,'#c77dff',n,()=>{buildLv=lv;if(lv)say(playerLv?'2층에 놓을 거야!':'2층을 지어 보자! 1층 벽 위쪽을 가리키고 [바닥]으로 2층 바닥을 깔아. 그다음 [계단]을 1층에 놓고 올라가!',6);},{on:buildLv===lv,fs:34}));
+    B('wstair',530,512,260,66,'#c77dff','계단',()=>{tool={kind:'stair'};lastBuild=tool;},{on:tool.kind==='stair',fs:34});
+    hint(tool.kind==='stair'?'1층 땅을 {눌러} 계단을 놓아요 · {돌리기}: 올라가는 방향':buildLv?'지금은 2층! 벽 위 높이에 놓여요 · {돌리기}: 방향':'벽은 줄에, 바닥·지붕은 칸에 놓아요 · {돌리기}: 방향');
   }
   if(tab==='deco'){
-    ITEMS.filter(it=>!it.ride).forEach((it,i)=>{const cx=i%6,cy=Math.floor(i/6);B('i'+it.id,24+cx*164,120+cy*152,152,142,'#5aa9ff',it.name,()=>{tool={kind:'item',id:it.id};lastItem=it.id;},{on:tool.kind==='item'&&tool.id===it.id,fs:it.name.length>4?27:34,icon:(x,X,Y)=>{x.fillStyle=css(it.c);x.beginPath();x.arc(X,Y-4,34,0,7);x.fill();x.lineWidth=5;x.strokeStyle='#fff';x.stroke();}});});
+    ITEMS.filter(it=>!it.ride).forEach((it,i)=>{const cx=i%7,cy=Math.floor(i/7);B('i'+it.id,24+cx*139,120+cy*152,132,142,'#5aa9ff',it.name,()=>{tool={kind:'item',id:it.id};lastItem=it.id;},{on:tool.kind==='item'&&tool.id===it.id,fs:it.name.length>5?22:it.name.length>4?27:32,icon:(x,X,Y)=>{x.fillStyle=css(it.c);x.beginPath();x.arc(X,Y-4,34,0,7);x.fill();x.lineWidth=5;x.strokeStyle='#fff';x.stroke();}});});
     hint('바닥을 가리키고 {눌러} 놓아요 · {돌리기}로 돌려요');
   }
   if(tab==='pet'){
     Object.entries(PETS).forEach(([k,P],i)=>B('a'+k,24+i*197,118,185,170,'#f5b82e',P.name,()=>{if(pets.length>=6){say('친구는 6마리까지 함께 살 수 있어!',4);return;}const p=addPet(k);say(`${PETS[k].name} ${p.name}가 ${nav.house?'집 안에 ':''}왔어! 반갑다고 인사해 줘.`,5);},{icon:(x,X,Y)=>petIcon(x,k,X,Y)}));
     [['food','밥 주기'],['pat','쓰다듬기'],['ball','공 던지기']].forEach(([k,n],i)=>B('k'+k,24+i*330,306,310,88,'#f5b82e',n,()=>{petAct2=k;tool={kind:'pet',act:k};},{on:tool.kind==='pet'&&tool.act===k}));
-    pets.forEach((p,i)=>B('c'+i,24+(i%3)*330,410+Math.floor(i/3)*82,310,70,'#ffd98a',`${p.name}  ♥${p.hearts}`,()=>{const h=headPos();walkTo(p,h.x+(Math.random()-.5),h.z+(Math.random()-.5),()=>{p.state='happy';p.timer=1;petSound(p);},true);p.hover=3;},{fs:32}));
+    pets.forEach((p,i)=>B('c'+i,24+(i%3)*330,410+Math.floor(i/3)*82,310,70,'#ffd98a',`${p.name}  ♥${p.hearts}`,()=>{const h=headPos();if(!goTo(p,h.x+(Math.random()-.5),h.z+(Math.random()-.5),playerLv,()=>{p.state='happy';p.timer=1;petSound(p);},true))say(`${p.name}는 ${p.lv?'2층':'1층'}에 있어. 계단이 있어야 올 수 있어!`,3);p.hover=3;},{fs:32}));
     if(!pets.length){x.fillStyle='#7c7398';x.font=`32px ${FONT}`;x.fillText('위에서 친구를 골라 데려와요',UIW/2,470);}
     x.fillStyle='#7c7398';x.font=`26px ${FONT}`;x.fillText('친구 이름을 누르면 나한테 달려와요',UIW/2,600);
   }
@@ -876,6 +941,8 @@ function drawUI(){
     x.save();x.beginPath();x.roundRect(X0,Y0,S,S,30);x.clip();x.fillStyle=css(PLACES[place].sea?PLACES[place].sea:0x5fcbe6);x.fillRect(X0,Y0,S,S);
     x.fillStyle=css(PLACES[place].ground);x.beginPath();x.arc(cx,cy,ISL*k,0,7);x.fill();x.lineWidth=4;x.strokeStyle='rgba(255,255,255,.7)';x.stroke();
     x.fillStyle='#f3d6a6';for(const f of floors.values()){const[a,b]=P(cellC(f.i,f.k));x.fillRect(a-C*k/2,b-C*k/2,C*k,C*k);}
+    x.fillStyle='rgba(199,125,255,.45)';for(const f of floors2.values()){const[a,b]=P(cellC(f.i,f.k));x.fillRect(a-C*k/2,b-C*k/2,C*k,C*k);}
+    x.fillStyle='#c8955f';for(const s2 of stairs.values())for(const[a0,b0]of stairCells(s2.i,s2.k,s2.ry)){const[a,b]=P(cellC(a0,b0));x.fillRect(a-C*k/2+2,b-C*k/2+2,C*k-4,C*k-4);}
     x.fillStyle='rgba(255,120,120,.55)';for(const r of roofs.values()){const[a,b]=P(cellC(r.i,r.k));x.fillRect(a-C*k/2,b-C*k/2,C*k,C*k);}
     x.lineCap='round';for(const w of walls.values()){const[ex,ez,ry]=edgePos(w.e),hx=ry?0:C/2,hz=ry?C/2:0;const[a,b]=P([ex-hx,ez-hz]),[c2,d2]=P([ex+hx,ez+hz]);x.strokeStyle=w.type==='door'?'#ff8a7a':w.type==='window'?'#74c0fc':'#8a5a35';x.lineWidth=5;x.beginPath();x.moveTo(a,b);x.lineTo(c2,d2);x.stroke();}
     for(const n of nature){if(n.removed)continue;const[a,b]=P([n.obj.position.x,n.obj.position.z]);x.fillStyle=n.type==='tree'?'#3f9a52':'#9a948a';x.beginPath();x.arc(a,b,n.type==='tree'?6:4,0,7);x.fill();}
@@ -899,9 +966,15 @@ function drawUI(){
     x.fillStyle='#6a5f86';x.font=`36px ${FONT}`;wrap(x,fmt(tab==='move'?'{눌러} 집어 들고, 놓을 곳에서 한 번 더 {눌러}요. {돌리기}로 돌려요.':'벽·바닥·지붕·가구·나무·바위·꽃·동물 친구를 지울 수 있어요. 동물 친구는 한 번 더 눌러야 떠나요.'),880).forEach((l,i)=>x.fillText(l,UIW/2,350+i*50));
   }
   // 아래 줄: 별과 단계
-  x.fillStyle='#fff3d6';x.beginPath();x.roundRect(22,630,560,118,30);x.fill();
+  const canRot=tool.kind==='roof'||tool.kind==='stair'||tool.kind==='item'||!!held, MW=canRot?296:560;
+  x.fillStyle='#fff3d6';x.beginPath();x.roundRect(22,630,MW,118,30);x.fill();
   starPath(x,80,689,36);x.fillStyle='#ffd23f';x.fill();x.fillStyle='#3b3355';x.font=`34px ${FONT}`;x.fillText(String(st.stars),80,692);
-  x.textAlign='left';x.font=`28px ${FONT}`;wrap(x,stepText.replace(/ 나를.*$/,''),448).slice(0,3).forEach((l,i,a)=>x.fillText(l,124,689+(i-(a.length-1)/2)*34));x.textAlign='center';
+  if(canRot){const rotIcon=d=>(x,X,Y,on)=>{x.save();x.translate(X,Y);x.scale(d<0?1:-1,1);x.strokeStyle=on?'#fff':'#5aa9ff';x.fillStyle=x.strokeStyle;x.lineWidth=7;x.lineCap='round';
+      x.beginPath();x.arc(0,0,22,-.2*Math.PI,1.25*Math.PI);x.stroke();const ex=22*Math.cos(-.2*Math.PI),ey=22*Math.sin(-.2*Math.PI);
+      x.beginPath();x.moveTo(ex+12,ey-2);x.lineTo(ex-6,ey-10);x.lineTo(ex-2,ey+10);x.closePath();x.fill();x.restore();};
+    B('rotL',326,630,124,118,'#5aa9ff','왼쪽',()=>{rotateGhost(-1);rotSay();},{fs:28,icon:rotIcon(-1)});
+    B('rotR',458,630,124,118,'#5aa9ff','오른쪽',()=>{rotateGhost(1);rotSay();},{fs:28,icon:rotIcon(1)});}
+  x.textAlign='left';x.font=`28px ${FONT}`;wrap(x,stepText.replace(/ 나를.*$/,''),MW-112).slice(0,3).forEach((l,i,a)=>x.fillText(l,124,689+(i-(a.length-1)/2)*34));x.textAlign='center';
   B('fold',594,630,124,118,'#ff9f6b','접기',()=>{foldMenu();},{fs:32});
   B('snd',730,630,124,118,'#7c7398',soundOn?'소리 켬':'소리 끔',()=>{soundOn=!soundOn;if(!soundOn)try{speechSynthesis.cancel();}catch(e){}},{fs:30});
   B('rst',866,630,136,118,'#ff6b81',resetArm>0?'한 번 더':'처음부터',()=>{if(resetArm>0){resetPlace();resetArm=0;}else{resetArm=3;say('한 번 더 누르면 이 장소의 집과 친구가 모두 지워져요.',3);}},{fs:30,on:resetArm>0});
@@ -932,11 +1005,15 @@ const ghostTint=new THREE.Color(0xff5a5a);
 let ghost=null, ghostKey='', held=null, heldOrig=null;
 const ring=mesh(new THREE.TorusGeometry(1,.035,8,48),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,transparent:true}),scene); ring.rotation.x=-Math.PI/2; ring.renderOrder=25; ring.visible=false;
 const _box=new THREE.Box3(), _size=new THREE.Vector3();
+// 집 짓기용: 바다 위까지 판 전체에서 높이 0 평면을 가리킴
+function gridHit(r){const o=r.origin,d=r.direction;if(d.y>-.015)return null;const t=-o.y/d.y,x=o.x+d.x*t,z=o.z+d.z*t;if(t>30||!inGrid(x,z))return null;return{x,z,y:0,t};}
 function groundHit(r){const o=r.origin,d=r.direction;if(d.y>-.015)return null;const t=-o.y/d.y,x=o.x+d.x*t,z=o.z+d.z*t;if(t>30||Math.hypot(x,z)>ISL-.6)return null;return{x,z,y:floorY(x,z),t};}
+function levelHit(r,lv,needSlab){if(!lv)return needSlab?groundHit(r):gridHit(r);const o=r.origin,d=r.direction;if(Math.abs(d.y)<.015)return null;const t=(L2-o.y)/d.y;if(t<0||t>30)return null;
+  const x=o.x+d.x*t,z=o.z+d.z*t;if(!(needSlab?inPlot(x,z):inGrid(x,z)))return null;if(needSlab){const[i,k]=cellOf(x,z);if(!floors2.has(`${i}_${k}`))return null;}return{x,z,y:L2,t};}
 const gridAt=(x,y,z)=>[-HALF+Math.round((x+HALF)/C)*C,y,-HALF+Math.round((z+HALF)/C)*C];
 function natPick(){const objs=nature.filter(n=>!n.removed).map(n=>n.obj);if(flowerIM)objs.push(flowerIM.heads);
   for(const h of rc.intersectObjects(objs,true)){if(h.object===flowerIM?.heads)return{rec:{type:'flower',id:'f'+h.instanceId,inst:h.instanceId},point:h.point,dist:h.distance};let o=h.object;while(o&&!o.userData.rec)o=o.parent;if(o)return{rec:o.userData.rec,obj:o,point:h.point,dist:h.distance};}return null;}
-function pickables(kinds){const a=[];if(kinds.includes('wall'))for(const w of walls.values())a.push(w.obj);if(kinds.includes('item'))for(const i of items)a.push(i.obj);if(kinds.includes('tile'))for(const t of floors.values())a.push(t.obj);if(kinds.includes('roof'))for(const r of roofs.values())a.push(r.obj);return a;}
+function pickables(kinds){const a=[];if(kinds.includes('wall')){for(const w of walls.values())a.push(w.obj);for(const w of walls2.values())a.push(w.obj);if(!kinds.includes('nostair'))for(const s of stairs.values())a.push(s.obj);}if(kinds.includes('item'))for(const i of items)a.push(i.obj);if(kinds.includes('tile')){for(const t of floors.values())a.push(t.obj);for(const t of floors2.values())a.push(t.obj);}if(kinds.includes('roof')){for(const r of roofs.values())a.push(r.obj);for(const r of roofs2.values())a.push(r.obj);}return a;}
 function objPick(kinds){const h=rc.intersectObjects(pickables(kinds),true);for(const x of h){let o=x.object;while(o&&!o.userData.rec)o=o.parent;if(o&&o.visible!==false&&o!==ghost)return{rec:o.userData.rec,obj:o,dist:x.distance,point:x.point};}return null;}
 function petPick(){let best=null,bd=1e9;for(const p of pets){petCenter(p,V1).sub(rc.ray.origin);const d=V1.length();if(d>18)continue;const ang=V1.angleTo(rc.ray.direction);if(ang<Math.atan(.42/d)+.02&&d<bd){bd=d;best=p;}}return best?{pet:best,dist:bd}:null;}
 function guidePick(){V1.copy(guide.position).sub(rc.ray.origin);const d=V1.length();return V1.angleTo(rc.ray.direction)<Math.atan(.36/d)?d:0;}
@@ -947,15 +1024,16 @@ function aimAt(ray,allowPanel){
   if(miniBtn.visible&&miniBtn.parent){const h=rc.intersectObject(miniBtn)[0];if(h)return{kind:'mini',dist:h.distance};}
   if(st.step===0){const d=guidePick();if(d)return{kind:'guide',dist:d};}
   const T=tool;
-  if(!['wall','floor','roof','item','plant','paint','del','move'].includes(T.kind)){const h=rc.intersectObjects(boats.map(b=>b.obj),true)[0];if(h&&h.distance<30){let o=h.object;while(o&&!o.userData.boat)o=o.parent;if(o)return{kind:'boat',b:o.userData.boat,dist:h.distance};}}
-  if(T.kind==='roof'){const h=roofCellHit(rc.ray);if(!h)return{kind:'none',dist:4};const[cx,cz]=cellC(h.i,h.k);const ex=roofs.get(`${h.i}_${h.k}`);return{kind:'roofp',i:h.i,k:h.k,ok:!ex||ex.type!==T.type||Math.abs(ex.ry-roofRot())>.01,dist:h.t,grid:gridAt(cx,ROOFY+.02,cz)};}
-  if(T.kind==='wall'){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};const e=edgeAt(g.x,g.z),[ex_,ez_]=edgePos(e);if(Math.hypot(ex_,ez_)>ISL-1.3)return{kind:'none',dist:g.t};const ex=walls.get(edgeKey(e));return{kind:'wall',e,ok:!ex||ex.type!==T.type,dist:g.t,grid:gridAt(g.x,.08,g.z)};}
-  if(T.kind==='floor'){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};const[i,k]=cellOf(g.x,g.z);if(!cellOk(i,k))return{kind:'none',dist:g.t};return{kind:'floorp',i,k,ok:!floors.has(`${i}_${k}`),dist:g.t,grid:gridAt(g.x,.08,g.z)};}
+  if(!['wall','floor','roof','stair','item','plant','paint','del','move'].includes(T.kind)){const h=rc.intersectObjects(boats.map(b=>b.obj),true)[0];if(h&&h.distance<30){let o=h.object;while(o&&!o.userData.boat)o=o.parent;if(o)return{kind:'boat',b:o.userData.boat,dist:h.distance};}}
+  if(T.kind==='roof'){const lv=buildLv,h=roofCellHit(rc.ray,lv);if(!h)return{kind:'none',dist:4};const[cx,cz]=cellC(h.i,h.k),key=`${h.i}_${h.k}`;const ex=RL(lv).get(key);return{kind:'roofp',i:h.i,k:h.k,lv,ok:(!ex||ex.type!==T.type||Math.abs(ex.ry-roofRot())>.01)&&!(lv===0&&floors2.has(key))&&!stairCell(h.i,h.k),dist:h.t,grid:gridAt(cx,LVY(lv)+WALLH+.02,cz)};}
+  if(T.kind==='stair'){const g=gridHit(rc.ray);if(!g)return{kind:'none',dist:4};const[i,k]=cellOf(g.x,g.z),ry=roofRot(),cells=stairCells(i,k,ry);return{kind:'stairp',i,k,ry,ok:cells.every(([a,b])=>buildOk(a,b)&&!stairCell(a,b)),dist:g.t,grid:gridAt(g.x,.08,g.z)};}
+  if(T.kind==='wall'){const lv=buildLv,g=levelHit(rc.ray,lv,false);if(!g)return{kind:'none',dist:4};const e=edgeAt(g.x,g.z),[ex_,ez_]=edgePos(e);if(Math.abs(ex_)>HALF+.01||Math.abs(ez_)>HALF+.01)return{kind:'none',dist:g.t};const ex=WL(lv).get(edgeKey(e));return{kind:'wall',e,lv,ok:!ex||ex.type!==T.type,dist:g.t,grid:gridAt(g.x,LVY(lv)+.08,g.z)};}
+  if(T.kind==='floor'){const lv=buildLv,g=levelHit(rc.ray,lv,false);if(!g)return{kind:'none',dist:4};const[i,k]=cellOf(g.x,g.z);if(!buildOk(i,k))return{kind:'none',dist:g.t};return{kind:'floorp',i,k,lv,ok:!FL(lv).has(`${i}_${k}`)&&!(lv&&stairCell(i,k)),dist:g.t,grid:gridAt(g.x,LVY(lv)+.08,g.z)};}
   if(['look','dig','rest','pet'].includes(T.kind)&&!(T.kind==='pet'&&T.act==='ball')){const d=friendPick();const pp=T.kind==='pet'?petPick():null;if(d&&(!pp||d<pp.dist))return{kind:'friend',dist:d};}
   if(T.kind==='look'){const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};}
   if(T.kind==='dig'){const o=natPick();if(o)return{kind:'nat',...o};const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};}
   if(T.kind==='rest'||T.kind==='ride'){const o=objPick(['item']);if(o&&(SEATS[o.rec.id]||ITEM[o.rec.id].ride))return{kind:'obj',rec:o.rec,obj:o.obj,dist:o.dist};const g=groundHit(rc.ray);return{kind:'none',dist:g?g.t:4};}
-  if(T.kind==='item'||T.kind==='plant'||T.kind==='move'&&held){const g=groundHit(rc.ray);if(!g)return{kind:'none',dist:4};return{kind:'place',x:Math.round(g.x*10)/10,z:Math.round(g.z*10)/10,y:g.y,dist:g.t};}
+  if(T.kind==='item'||T.kind==='plant'||T.kind==='move'&&held){const g=levelHit(rc.ray,T.kind==='plant'?0:buildLv,true);if(!g)return{kind:'none',dist:4};return{kind:'place',x:Math.round(g.x*10)/10,z:Math.round(g.z*10)/10,y:g.y,dist:g.t};}
   if(T.kind==='pet'){
     if(T.act==='ball')return{kind:'throw',dist:3};
     const p=petPick();if(p)return{kind:'pet',pet:p.pet,dist:p.dist};
@@ -980,9 +1058,10 @@ function act(a,from,dir){
   if(pose){endPose();return;}
   if(a.kind==='boat'){startRide(a.b);return;}
   const T=tool;
-  if(a.kind==='wall'){placeWall(a.e,T.type);return;}
-  if(a.kind==='roofp'){placeRoof(a.i,a.k,T.type,roofRot());return;}
-  if(a.kind==='floorp'){placeFloor(a.i,a.k);return;}
+  if(a.kind==='wall'){placeWall(a.e,T.type,undefined,false,a.lv);return;}
+  if(a.kind==='roofp'){if(a.ok)placeRoof(a.i,a.k,T.type,roofRot(),undefined,false,a.lv);return;}
+  if(a.kind==='floorp'){if(a.ok)placeFloor(a.i,a.k,undefined,false,a.lv);return;}
+  if(a.kind==='stairp'){if(a.ok)placeStair(a.i,a.k,a.ry);else say('거기에는 계단을 놓을 수 없어. 다른 곳이나 다른 방향으로 해 봐.',3);return;}
   if(a.kind==='nat'){if(T.kind==='del')delNat(a);else dig(a);return;}
   if(a.kind==='place'){
     if(held){held.x=a.x;held.z=a.z;held.y=a.y;held.ry=ghostRot;held.obj.position.set(a.x,a.y,a.z);held.obj.rotation.y=ghostRot;held.obj.visible=true;poof(held.obj.position,6);SFX.pop();held=null;removeGhost();changed();return;}
@@ -997,7 +1076,7 @@ function act(a,from,dir){
     const r=a.rec;
     if(T.kind==='rest'||T.kind==='ride'){startPose(r);return;}
     if(T.kind==='paint'){paintRec(r);SFX.paint();st.stats.painted++;spawn(TEX.puff,V1.copy(rc.ray.origin).addScaledVector(rc.ray.direction,a.dist),V2.set(0,.3,0),.5,.3);changed();return;}
-    if(T.kind==='del'){_box.setFromObject(r.obj).getCenter(V1);poof(V1,10);SFX.del();if(r.kind==='wall')removeWall(r);else if(r.kind==='roof')removeRoof(r);else if(r.kind==='tile')removeFloor(r);else removeItem(r);changed();return;}
+    if(T.kind==='del'){_box.setFromObject(r.obj).getCenter(V1);poof(V1,10);SFX.del();if(r.kind==='wall')removeWall(r);else if(r.kind==='roof')removeRoof(r);else if(r.kind==='tile')removeFloor(r);else if(r.kind==='stair')removeStair(r);else removeItem(r);changed();return;}
     if(T.kind==='move'&&r.kind==='item'){held=r;heldOrig={x:r.x,y:r.y,z:r.z,ry:r.ry};ghostRot=r.ry;SFX.click();return;}
   }
 }
@@ -1007,12 +1086,14 @@ function showAim(a){
   ring.visible=false; gridM.visible=!!(a&&a.grid); if(a&&a.grid)gridM.position.set(...a.grid);
   if(!a||a.kind==='panel'||a.kind==='friend'||a.kind==='mini'||a.kind==='fold'||a.kind==='boat'||a.kind==='guide'||a.kind==='none'||a.kind==='throw'){ if(ghost)ghost.visible=false; if(held)held.obj.visible=true; return; }
   if(a.kind==='wall'){const key='w'+tool.type+a.ok;if(key!==ghostKey){removeGhost();ghost=makeWall(tool.type,0xfff3e0);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
-    const[x,z,ry]=edgePos(a.e);ghost.position.set(x,FLOOR,z);ghost.rotation.y=ry;ghost.visible=true;return;}
-  if(a.kind==='floorp'){const key='f'+a.ok;if(key!==ghostKey){removeGhost();ghost=makeFloor(TILEC);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
-    const[x,z]=cellC(a.i,a.k);ghost.position.set(x,.03,z);ghost.visible=true;return;}
+    const[x,z,ry]=edgePos(a.e);ghost.position.set(x,a.lv?L2-.07:FLOOR,z);ghost.rotation.y=ry;ghost.visible=true;return;}
+  if(a.kind==='floorp'){const key='f'+a.ok+a.lv;if(key!==ghostKey){removeGhost();ghost=makeFloor(TILEC,a.lv);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
+    const[x,z]=cellC(a.i,a.k);ghost.position.set(x,a.lv?WALLH+.01:.03,z);ghost.visible=true;return;}
+  if(a.kind==='stairp'){const key='s'+a.ok;if(key!==ghostKey){removeGhost();ghost=makeStair(0xffc98a);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
+    const[x,z]=cellC(a.i,a.k);ghost.position.set(x,.01,z);ghost.rotation.y=a.ry;ghost.visible=true;return;}
   if(a.kind==='nat'&&!a.obj){if(ghost)ghost.visible=false;ring.position.set(a.point.x,.05,a.point.z);ring.scale.setScalar(.25);ring.material.color.set(0xff7fa8);ring.visible=true;return;}
   if(a.kind==='roofp'){const key='r'+tool.type+a.ok;if(key!==ghostKey){removeGhost();ghost=makeRoofPiece(tool.type,0xff8a8a);ghostify(ghost,a.ok);ghostKey=key;scene.add(ghost);}
-    const[x,z]=cellC(a.i,a.k);ghost.position.set(x,ROOFY,z);ghost.rotation.y=roofRot();ghost.visible=true;return;}
+    const[x,z]=cellC(a.i,a.k);ghost.position.set(x,LVY(a.lv)+WALLH,z);ghost.rotation.y=roofRot();ghost.visible=true;return;}
   if(a.kind==='place'){
     if(held){held.obj.position.set(a.x,a.y+.04,a.z);held.obj.rotation.y=ghostRot;held.obj.visible=true;return;}
     const key='i'+tool.id;if(key!==ghostKey){removeGhost();ghost=makeItem(tool.id);ghostify(ghost,true);ghostKey=key;scene.add(ghost);}
@@ -1024,7 +1105,7 @@ function showAim(a){
   ring.position.set(V1.x,_box.min.y+.05,V1.z);ring.scale.setScalar(Math.max(.3,Math.max(_size.x,_size.z)/2+.12));
   ring.material.color.set(tool.kind==='dig'||tool.kind==='rest'||tool.kind==='ride'?0xff7fa8:tool.kind==='del'?0xff5a7a:tool.kind==='paint'?paintC:tool.kind==='move'?0x3fbf7f:0xffd23f);ring.visible=true;
 }
-function findPet(p){p.beaconT=10;p.hover=4;const h=headPos();walkTo(p,h.x,h.z,()=>{p.state='happy';p.timer=1;petSound(p);},true);petSound(p);
+function findPet(p){p.beaconT=10;p.hover=4;const h=headPos();goTo(p,h.x,h.z,playerLv,()=>{p.state='happy';p.timer=1;petSound(p);},true);petSound(p);
   say(`${p.name}는 빛기둥이 있는 곳에 있어! 나한테 달려오고 있어.`,4);}
 function beacon(p){if(!p.v.bc){const g=new THREE.Group();mesh(G.cyl,new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:.4,depthWrite:false,fog:false}),g,0,4.2,0,.1,7,.1);
   const ar=mesh(G.cone,new THREE.MeshBasicMaterial({color:0xff8a5c,fog:false}),g,0,1.4,0,.15,.28,.15);ar.rotation.x=Math.PI;g.userData.ar=ar;p.v.g.add(g);p.v.bc=g;}return p.v.bc;}
@@ -1070,6 +1151,10 @@ const rideDef=r=>r.boat?BOATS[r.id]:ITEM[r.id];
 function goDock(){endPose();poof(V1.copy(headPos()).setY(.3),6);
   if(vr){camera.getWorldPosition(V1);headTo(21.8,V1.y-rig.position.y,0,-Math.PI/2,0);rig.position.y=0;}else headTo(21.8,EYE,0,-Math.PI/2,-.1);
   rig.updateMatrixWorld(true);if(!friend.wait){friend.v.g.position.set(19.4,0,.9);friend.nav=null;}SFX.pop();say('부두에 왔어! 요트나 오리배를 누르면 바다로 나갈 수 있어.',5);}
+function friendLevel(up){const f=friend;if(f.wait||f.state==='ride'||f.state==='sleep')return;
+  if(up){const h=headPos();let best=null,bd=6;for(const t of floors2.values()){const[x,z]=cellC(t.i,t.k),d=Math.hypot(x-h.x,z-h.z);if(d>.8&&d<bd){bd=d;best=[x,z];}}
+    if(!best)return;poof(V1.copy(f.v.g.position).setY(.5),6);f.v.g.position.set(best[0],L2,best[1]);f.state='up';f.nav=null;poof(V1.set(best[0],L2+.5,best[1]),6);friendSay('나도 2층 올라왔어!',2.5,false);}
+  else if(f.state==='up'){let[fx,fz]=front(-1.2);{const L=Math.hypot(fx,fz),k=L>ISL-1.5?(ISL-1.5)/L:1;fx*=k;fz*=k;}poof(V1.copy(f.v.g.position).setY(L2+.5),6);f.v.g.position.set(fx,0,fz);f.state='follow';f.nav=null;}}
 function startRide(rec){
   const D=rideDef(rec),g=rec.obj; boatIn.x=boatIn.y=0; if(pose)endPose(); removeGhost(); held&&cancelHeld();
   D.start&&D.start(g); if(!D.always)D.go(g,0,0,true);
@@ -1098,7 +1183,7 @@ function updateRides(dt){
   if(D.dur&&pose.t>D.dur)endPose();
 }
 function endPose(){
-  if(!pose)return; const was=pose; pose=null; rig.position.y=0; if(!vr)pitch=-.12;
+  if(!pose)return; const was=pose; pose=null; rig.position.y=was.rec&&was.rec.y>1?L2:0; if(!vr)pitch=-.12;
   if(was.kind==='ride'){const D=rideDef(was.rec);if(was.rec.boat)resetBoat(was.rec);else if(!D.always)D.go(was.rec.obj,0,0,false);if(friend.state==='ride'){friend.state=friend.wait?'wait':'follow';if(was.rec.boat)friend.v.g.position.set(19.3,0,.6);else friend.v.g.position.set(was.stand[0]+.8,0,was.stand[1]+.4);poof(friend.v.g.position,5);friendSay(['또 타자!','재밌었다!','최고야!'][Math.floor(Math.random()*3)],2.5,false);}say(`${D.name} 재미있었어!`,2.5);}
   rig.updateMatrixWorld(true); camera.getWorldPosition(V1); rig.position.x+=was.stand[0]-V1.x; rig.position.z+=was.stand[1]-V1.z;
   if(was.kind==='sleep'){say(was.t>5?'좋은 아침! 푹 잤어?':'벌써 일어났어?',3);if(was.t>5){SFX.yay();for(const p of pets){p.state='happy';p.timer=1;p.love=Math.min(100,p.love+10);}}}
@@ -1119,9 +1204,16 @@ function applyNight(force){
 }
 // ---- 아이도 벽을 못 지나가게(문은 지나감) ----
 const PR=.3; const wadeP=new THREE.Vector3(); let wadeSaid=false;
+// ---- 낭떠러지 막기: 2층 끝이나 계단 옆으로 걸어 나가 떨어지지 않게(.9m보다 높은 곳에서는 못 내려섬) ----
+const safeP=new THREE.Vector3(); let safeOn=false, edgeSaidT=0;
+function keepOnEdge(h){const y=rig.position.y;
+  if(safeOn&&Math.hypot(h.x-safeP.x,h.z-safeP.z)<1.5&&y>.9&&surfaceAt(h.x,h.z,y)<y-.9&&surfaceAt(safeP.x,safeP.z,y)>=y-.9){
+    rig.position.x+=safeP.x-h.x;rig.position.z+=safeP.z-h.z;h.x=safeP.x;h.z=safeP.z;
+    if(edgeSaidT<=0){edgeSaidT=6;say('앗, 조심! 여기서 떨어지면 아파. 계단으로 내려가자.',3);}}
+  else{safeP.set(h.x,0,h.z);safeOn=true;}}
 function collidePlayer(){
   const h=headPos(); let px=h.x,pz=h.z;
-  for(const w of walls.values()){const[x,z,ry]=edgePos(w.e);if(Math.abs(x-px)>2||Math.abs(z-pz)>2)continue;const ax=ry?0:1,az=ry?1:0;
+  for(const w of WL(playerLv).values()){const[x,z,ry]=edgePos(w.e);if(Math.abs(x-px)>2||Math.abs(z-pz)>2)continue;const ax=ry?0:1,az=ry?1:0;
     for(const[s0,s1]of(w.type==='door'?[[-.6,-.34],[.34,.6]]:[[-.6,.6]])){const t=clamp((px-x)*ax+(pz-z)*az,s0,s1),cx=x+ax*t,cz=z+az*t;let dx=px-cx,dz=pz-cz,d=Math.hypot(dx,dz);
       if(d<PR){if(d<1e-4){dx=az;dz=ax;d=1;}const k=(PR-d)/d;px+=dx*k;pz+=dz*k;}}}
   rig.position.x+=px-h.x; rig.position.z+=pz-h.z;
@@ -1129,7 +1221,7 @@ function collidePlayer(){
 // ---- 손으로 잡아 옮기기(VR 쥐기 버튼): 가구·바닥·지붕·벽 ----
 const grabs=new Map();
 function grabStart(c){
-  rc.ray.copy(ctrlRay(c)); const o=objPick(['item','tile','roof','wall']); if(!o||o.dist>10) return false;
+  rc.ray.copy(ctrlRay(c)); const o=objPick(['item','tile','roof','wall','nostair']); if(!o||o.dist>10||o.rec.lv) return false;
   for(const g of grabs.values()) if(g.rec===o.rec) return false;
   if(held===o.rec) return false;
   grabs.set(c,{rec:o.rec,pos:o.rec.obj.position.clone(),ry:o.rec.obj.rotation.y}); removeGhost(); SFX.click(); haptic(.5,50); return true;
@@ -1139,23 +1231,24 @@ function grabUpdate(){
     o.position.y-=g.rec.kind==='wall'?1.2:g.rec.kind==='roof'?.3:.15; if(o.position.y<0)o.position.y=0;
     if(g.rec.kind==='item'){c.getWorldQuaternion(Q1);_eu.setFromQuaternion(Q1,'YXZ');o.rotation.y=_eu.y;}}
 }
-function fixItemsY(){for(const it of items){it.y=floorY(it.x,it.z);it.obj.position.y=it.y;}}
+function fixItemsY(){for(const it of items){if(it.y>1)continue;it.y=floorY(it.x,it.z);it.obj.position.y=it.y;}}
 function grabEnd(c){
   const g=grabs.get(c); if(!g) return; grabs.delete(c);
   const r=g.rec,o=r.obj,x=o.position.x,z=o.position.z;
   const back=()=>{o.position.copy(g.pos);o.rotation.y=g.ry;SFX.del();say('거기에는 놓을 수 없어. 원래 자리로 돌아갔어.',2.5);};
-  if(Math.hypot(x,z)>ISL-.8){back();return;}
-  if(r.kind==='item'){r.x=Math.round(x*10)/10;r.z=Math.round(z*10)/10;r.y=floorY(r.x,r.z);r.ry=o.rotation.y;o.position.set(r.x,r.y,r.z);}
-  else if(r.kind==='tile'){const[i,k]=cellOf(x,z),key=`${i}_${k}`;if(!cellOk(i,k)||(floors.has(key)&&key!==r.key)){back();return;}
+  if(r.kind==='item'?Math.hypot(x,z)>ISL-.8:!inGrid(x,z)){back();return;}
+  if(r.kind==='item'){r.x=Math.round(x*10)/10;r.z=Math.round(z*10)/10;{const[ci,ck]=cellOf(r.x,r.z);r.y=g.pos.y>1&&Math.abs(r.x)<HALF&&Math.abs(r.z)<HALF&&floors2.has(`${ci}_${ck}`)?L2:floorY(r.x,r.z);}r.ry=o.rotation.y;o.position.set(r.x,r.y,r.z);}
+  else if(r.kind==='tile'){const[i,k]=cellOf(x,z),key=`${i}_${k}`;if(!buildOk(i,k)||(floors.has(key)&&key!==r.key)){back();return;}
     floors.delete(r.key);r.i=i;r.k=k;r.key=key;floors.set(key,r);const[cx,cz]=cellC(i,k);o.position.set(cx,0,cz);o.rotation.y=0;fixItemsY();}
-  else if(r.kind==='roof'){const[i,k]=cellOf(x,z),key=`${i}_${k}`;if(!cellOk(i,k)||(roofs.has(key)&&key!==r.key)){back();return;}
+  else if(r.kind==='roof'){const[i,k]=cellOf(x,z),key=`${i}_${k}`;if(!buildOk(i,k)||(roofs.has(key)&&key!==r.key)){back();return;}
     roofs.delete(r.key);r.i=i;r.k=k;r.key=key;roofs.set(key,r);const[cx,cz]=cellC(i,k);o.position.set(cx,ROOFY,cz);o.rotation.y=r.ry;}
-  else if(r.kind==='wall'){const e=edgeAt(x,z),key=edgeKey(e),[ex,ez,ery]=edgePos(e);if(Math.hypot(ex,ez)>ISL-1.3||(walls.has(key)&&key!==r.key)){back();return;}
+  else if(r.kind==='wall'){const e=edgeAt(x,z),key=edgeKey(e),[ex,ez,ery]=edgePos(e);if(Math.abs(ex)>HALF+.01||Math.abs(ez)>HALF+.01||(walls.has(key)&&key!==r.key)){back();return;}
     walls.delete(r.key);r.e=e;r.key=key;walls.set(key,r);o.position.set(ex,FLOOR,ez);o.rotation.y=ery;rebuildPillars();buildNav();}
   poof(V1.copy(o.position).setY(o.position.y+.3),8); SFX.pop(); haptic(.4,40); changed();
 }
 function ghostify(o,ok){o.traverse(m=>{if(m.isMesh&&m.material!==shadowMat){m.material=m.material.clone();m.material.transparent=true;m.material.opacity=.5;m.material.depthWrite=false;if(!ok)m.material.color.copy(ghostTint);}});}
-function rotateGhost(dir){if(tool.kind==='roof'){ghostRot=roofRot()+dir*Math.PI/2;SFX.click();}else if(tool.kind==='item'||held){ghostRot+=dir*Math.PI/4;SFX.click();}}
+function rotSay(){say(tool.kind==='stair'?'계단 방향을 돌렸어! 놓을 곳을 가리켜 봐.':tool.kind==='roof'?'지붕 방향을 돌렸어!':'방향을 돌렸어! 놓을 곳을 가리켜 봐.',2);}
+function rotateGhost(dir){if(tool.kind==='roof'||tool.kind==='stair'){ghostRot=roofRot()+dir*Math.PI/2;SFX.click();}else if(tool.kind==='item'||held){ghostRot+=dir*Math.PI/4;SFX.click();}}
 
 // ================= VR 입력 =================
 let vr=false; const ctrls=[]; let activeCtrl=null, panelHost=null;
@@ -1236,17 +1329,17 @@ function deskMove(dt){rig.rotation.y=yaw;camera.rotation.set(pitch,0,0);
 // ================= 저장 =================
 const SKEY='donggeul-house-v2-', TKEY='donggeul-tut-v1';
 let mapT=0, saveT=0; function changed(){saveT=1;uiDirty=true;}
-function snapshot(){return{walls:[...walls.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),floors:[...floors.values()].map(t=>[t.i,t.k,t.color]),dug:[...dug],bag,roofs:[...roofs.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),
+function snapshot(){return{walls2:[...walls2.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),floors2:[...floors2.values()].map(t=>[t.i,t.k,t.color]),roofs2:[...roofs2.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),stairs:[...stairs.values()].map(s=>[s.i,s.k,+s.ry.toFixed(3),s.color]),walls:[...walls.values()].map(w=>[w.e.o,w.e.i,w.e.k,w.type,w.color]),floors:[...floors.values()].map(t=>[t.i,t.k,t.color]),dug:[...dug],bag,roofs:[...roofs.values()].map(r=>[r.i,r.k,r.type,+r.ry.toFixed(3),r.color]),
   items:items.map(i=>[i.id,+i.x.toFixed(2),+i.y.toFixed(2),+i.z.toFixed(2),+i.ry.toFixed(3),i.color,i.filled?1:0]),
-  pets:pets.filter(p=>!p.demo).map(p=>({type:p.type,name:p.name,x:+p.v.g.position.x.toFixed(2),z:+p.v.g.position.z.toFixed(2),full:Math.round(p.full),fun:Math.round(p.fun),love:Math.round(p.love),hearts:p.hearts}))};}
+  pets:pets.filter(p=>!p.demo).map(p=>({type:p.type,name:p.name,lv:p.lv||0,x:+p.v.g.position.x.toFixed(2),z:+p.v.g.position.z.toFixed(2),full:Math.round(p.full),fun:Math.round(p.fun),love:Math.round(p.love),hearts:p.hearts}))};}
 function save(){try{localStorage.setItem(SKEY+place,JSON.stringify(snapshot()));}catch(e){}saveTut();}
 function saveTut(){try{localStorage.setItem(TKEY,JSON.stringify({stars:st.stars,step:st.step,stats:st.stats,intro:st.intro}));}catch(e){}}
 function addDemo(){if(pets.length)return;addPet('dog',{name:'몽이',x:-1.2,z:5.6,full:80,fun:80,love:80,demo:1});addPet('rabbit',{name:'솜이',x:1.2,z:5.4,full:80,fun:80,love:80,demo:1});}
-function clearAll(){for(const w of[...walls.values()])plot.remove(w.obj);walls.clear();rebuildPillars();for(const i of[...items])scene.remove(i.obj);items.length=0;for(const p of pets)scene.remove(p.v.g);pets.length=0;for(const r of[...roofs.values()])removeRoof(r);for(const t of[...floors.values()])removeFloor(t);dug=new Set();bag={tree:0,rock:0,flower:0};if(pose){pose=null;rig.position.y=0;}ballS.live=false;ballS.held=null;ballS.m.position.y=-10;held=null;removeGhost();buildNav();}
+function clearAll(){for(const w of[...walls2.values()])plot.remove(w.obj);walls2.clear();for(const r of[...roofs2.values()])removeRoof(r);for(const t of[...floors2.values()])plot.remove(t.obj);floors2.clear();for(const s of[...stairs.values()])removeStair(s);playerLv=0;buildLv=0;for(const w of[...walls.values()])plot.remove(w.obj);walls.clear();rebuildPillars();for(const i of[...items])scene.remove(i.obj);items.length=0;for(const p of pets)scene.remove(p.v.g);pets.length=0;for(const r of[...roofs.values()])removeRoof(r);for(const t of[...floors.values()])removeFloor(t);dug=new Set();bag={tree:0,rock:0,flower:0};if(pose){pose=null;rig.position.y=0;}ballS.live=false;ballS.held=null;ballS.m.position.y=-10;held=null;removeGhost();buildNav();}
 function load(){
   clearAll(); let d=null; try{d=JSON.parse(localStorage.getItem(SKEY+place)||'null');}catch(e){}
   if(d){(d.walls||[]).forEach(([o,i,k,type,color])=>placeWall({o,i,k},type,color,true));(d.floors||[]).forEach(([i,k,c])=>placeFloor(i,k,c,true));dug=new Set(d.dug||[]);applyDug();bag={tree:0,rock:0,flower:0,...d.bag};
-    (d.roofs||[]).forEach(([i,k,type,ry,color])=>{if(ROOFS[type])placeRoof(i,k,type,ry,color,true);});(d.items||[]).forEach(([id,x,y,z,ry,color,f])=>{if(ITEM[id])addItem(id,x,y,z,ry,color,{filled:!!f},true);});(d.pets||[]).forEach(p=>{if(PETS[p.type])addPet(p.type,p);});}
+    (d.roofs||[]).forEach(([i,k,type,ry,color])=>{if(ROOFS[type])placeRoof(i,k,type,ry,color,true);});(d.stairs||[]).forEach(([i,k,ry,c])=>placeStair(i,k,ry,c,true));(d.floors2||[]).forEach(([i,k,c])=>placeFloor(i,k,c,true,1));(d.walls2||[]).forEach(([o,i,k,type,color])=>placeWall({o,i,k},type,color,true,1));(d.roofs2||[]).forEach(([i,k,type,ry,color])=>{if(ROOFS[type])placeRoof(i,k,type,ry,color,true,1);});(d.items||[]).forEach(([id,x,y,z,ry,color,f])=>{if(ITEM[id])addItem(id,x,y,z,ry,color,{filled:!!f},true);});(d.pets||[]).forEach(p=>{if(PETS[p.type])addPet(p.type,p);});}
   uiDirty=true;
 }
 function loadTut(){try{const d=JSON.parse(localStorage.getItem(TKEY)||'null');if(d){Object.assign(st,d);st.stats={fed:0,patted:0,fetched:0,painted:0,dug:0,slept:0,...d.stats};}}catch(e){}}
@@ -1263,9 +1356,9 @@ function showStart(){started=false;if(panel.parent)panel.parent.remove(panel);if
 let xrOK=false, useVR=false;
 function readSave(){try{return JSON.parse(localStorage.getItem(SKEY+place)||'null');}catch(e){return null;}}
 function refreshStart(){
-  const d=readSave(), n=k=>(d&&d[k]||[]).length, any=d&&(n('walls')+n('floors')+n('roofs')+n('items')+n('pets')+n('dug'))>0;
+  const d=readSave(), n=k=>(d&&d[k]||[]).length, any=d&&(n('walls')+n('floors')+n('roofs')+n('items')+n('pets')+n('dug')+n('walls2')+n('floors2')+n('stairs'))>0;
   $('cont').disabled=!any;
-  $('saveinfo').textContent=any?`저장된 집: 벽 ${n('walls')} · 바닥 ${n('floors')} · 지붕 ${n('roofs')} · 가구 ${n('items')} · 친구 ${n('pets')}마리 · 별 ${st.stars}개`:`${PLACES[place].name}에는 아직 저장된 집이 없어요`;
+  $('saveinfo').textContent=any?`저장된 집: 벽 ${n('walls')} · 바닥 ${n('floors')} · 지붕 ${n('roofs')+n('roofs2')}${n('floors2')||n('stairs')?` · 2층 바닥 ${n('floors2')} · 계단 ${n('stairs')}`:''} · 가구 ${n('items')} · 친구 ${n('pets')}마리 · 별 ${st.stars}개`:`${PLACES[place].name}에는 아직 저장된 집이 없어요`;
   $('askwhat').textContent=`${PLACES[place].name}의 집과 동물 친구, 몽실이 별이 모두 지워져요.`;
   $('ask').hidden=true; $('pick').hidden=false; $('mode').hidden=!xrOK;
   $('mVR').setAttribute('aria-pressed',String(useVR)); $('mFlat').setAttribute('aria-pressed',String(!useVR));
@@ -1295,11 +1388,11 @@ addEventListener('pagehide',save);
 
 // ================= 시작 =================
 loadTut(); buildPlace('meadow'); load(); setStepText();
-document.fonts?.load(`40px Jua`).then(()=>{uiDirty=true;bubKey='';for(const p of pets)p.tagKey='';drawUI();miniDraw(miniTex.userData.c.getContext('2d'));miniTex.needsUpdate=true;foldDraw(foldTex.userData.c.getContext('2d'));foldTex.needsUpdate=true;}).catch(()=>{});
+document.fonts?.load(`40px Jua`).then(()=>{uiDirty=true;bubKey='';for(const p of pets)p.tagKey='';drawUI();miniDraw(miniTex.userData.c.getContext('2d'));miniTex.needsUpdate=true;if(_signT){signDraw(_signT.userData.c.getContext('2d'));_signT.needsUpdate=true;}foldDraw(foldTex.userData.c.getContext('2d'));foldTex.needsUpdate=true;}).catch(()=>{});
 // 처음 화면용: 친구가 없으면 구경용 친구 두 마리
 addDemo();
 
-window.__g={boats,goDock,boatIn,get dolphins(){return dolphins;},startRide,get items(){return items;},addItem,RIDES,friend,friendAsk,friendHi,updateFriend,findPet,foldMenu,get panelMode(){return panelMode;},grabStart,grabEnd,grabs,ctrls,placeFloor,startPose,endPose,get pose(){return pose;},get bag(){return bag;},get nature(){return nature;},dig,placeRoof,roofs,get nav(){return nav;},placeWall,addItem,addPet,setTab,throwBall,feed,petAct,st,pets,items,walls,switchPlace,camera,rig,act,aimAt,get tool(){return tool;},set tool(v){tool=v;}};
+window.__g={goLevel,goTo,findPet,save,load,aimAt,act,setTab,get tool(){return tool;},set tool(v){tool=v;},rig,move,placeStair,stairs,floors2,walls2,get playerLv(){return playerLv;},get buildLv(){return buildLv;},set buildLv(v){buildLv=v;},surfaceAt,stairH,boats,goDock,boatIn,get dolphins(){return dolphins;},startRide,get items(){return items;},addItem,RIDES,friend,friendAsk,friendHi,updateFriend,findPet,foldMenu,get panelMode(){return panelMode;},grabStart,grabEnd,grabs,ctrls,placeFloor,startPose,endPose,get pose(){return pose;},get bag(){return bag;},get nature(){return nature;},dig,placeRoof,roofs,get nav(){return nav;},placeWall,addItem,addPet,setTab,throwBall,feed,petAct,st,pets,items,walls,switchPlace,camera,rig,act,aimAt,get tool(){return tool;},set tool(v){tool=v;}};
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
   rig.updateMatrixWorld(true);
@@ -1323,7 +1416,8 @@ renderer.setAnimationLoop(()=>{
   updateFriend(dt,t);
   updateBall(dt); updateShots(dt); updateParts(dt); for(const f of tick)f(dt);
   updatePose(dt); applyNight();
-  if(started){updateDolphins(dt);if(!pose){const h=headPos(),gy=groundAt(h.x,h.z);rig.position.y+=(gy-rig.position.y)*Math.min(1,dt*7);
+  if(started){updateDolphins(dt);if(edgeSaidT>0)edgeSaidT-=dt;if(pose)safeOn=false;if(!pose){const h=headPos();keepOnEdge(h);const gy=surfaceAt(h.x,h.z,rig.position.y);rig.position.y+=(gy-rig.position.y)*Math.min(1,dt*(gy>rig.position.y?14:7));
+    const nl=rig.position.y>1.3?1:0;if(nl!==playerLv){playerLv=nl;buildLv=nl;uiDirty=true;friendLevel(nl);if(nl)say('2층에 올라왔어! 이제 [집 짓기]로 놓는 벽·바닥·지붕은 2층에 생겨.',5);else say('1층으로 내려왔어!',2.5);}
     const mv=Math.hypot(h.x-wadeP.x,h.z-wadeP.z)>.01;wadeP.set(h.x,0,h.z);if(gy<-.45&&mv&&Math.random()<dt*9){spawn(TEX.puff,V1.set(h.x+(Math.random()-.5)*.6,-.45,h.z+(Math.random()-.5)*.6),V2.set(0,.6,0),.6,.28);if(Math.random()<.25)tone(300+Math.random()*200,.1,'sine',.06,.5);}
     if(gy<-.45&&!wadeSaid){wadeSaid=true;say('첨벙! 바다에 들어왔어. 더 멀리 가려면 부두의 요트나 오리배를 타 봐!',5);}}} for(const n of nature)if(n.shake>0){n.shake-=dt;n.obj.rotation.z=Math.sin(t*45)*.09*Math.max(0,n.shake)/.4;}
   updateGuide(dt,t); if(started)checkSteps(dt); bgm(dt);
