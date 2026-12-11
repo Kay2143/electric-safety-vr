@@ -1,4 +1,4 @@
-// 보너스 체험: 양궁 (60초)
+// 보너스 체험: 양궁 (40초)
 // VR: 한 손(처음엔 왼손)으로 활을 잡고, 다른 손을 시위 가까이 가져가 검지(또는 쥐기) 버튼을 누른 채 뒤로 당겼다가 놓으면 화살이 날아간다.
 //     많이 당길수록 세고 멀리 날아가며, 화살은 중력 때문에 조금씩 떨어진다. A·X 버튼: 활 든 손 바꾸기. B·Y 2초: 나가기
 // PC: 마우스(터치)를 누르고 있으면 시위를 당기고, 놓으면 발사. 마우스로 겨눈다.
@@ -6,7 +6,7 @@
 // 게임에서는 import('./bonus_archery.js')로 불러 runArchery()를 부르고, bonus_archery.html은 따로 시험하는 페이지다.
 import * as THREE from 'three';
 
-export const ARCH_DUR=60;
+export const ARCH_DUR=40;
 const INTRO=3, GRAV=6, VMIN=12, VMAX=40, DRAW_MAX=0.5, ALEN=0.8, POOL=30, DOTS=20;
 const NOCK=new THREE.Vector3(0,0.05,0.14);   // 활 기준 시위 가운데(쉴 때)
 const FWD=new THREE.Vector3(0,0,-1);
@@ -284,7 +284,7 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     if(gold){ b.mat.color.setHex(0xffc928); b.mat.metalness=0.7; b.mat.emissive.setHex(0x6a4400); } else { b.mat.color.setHex([0xff6b6b,0x4fb3ff,0x6fd36b,0xb58cff,0xff9ec7][Math.random()*5|0]); b.mat.metalness=0.05; b.mat.emissive.setHex(0x000000); } }
 
   function finish(){ state='end'; endT=now(); drawing=false; deskDraw=false; pull=0;
-    const rank=score>=2500?'신궁 탄생!':score>=1500?'명사수!':score>=600?'꼬마 궁수!':'다음엔 더 잘할 수 있어요!';
+    const rank=score>=1700?'신궁 탄생!':score>=1000?'명사수!':score>=400?'꼬마 궁수!':'다음엔 더 잘할 수 있어요!';
     drawBoard(`${score}점`,rank,true); SFX.gold();
     if(!vrNow()){ cross.hidden=true; powEl.hidden=true; helpEl.hidden=true;
       endEl=mk('arch-end',`<div class="card"><div class="k">양궁 끝</div><h2>${score}점</h2><p>${rank}<br>쏜 화살 ${shots}발 · 맞힌 화살 ${hits}발 · 정중앙 ${tens}번</p><div class="row">${again?'<button type="button" class="g" data-a="again">다시 하기</button>':''}<button type="button" data-a="exit">${again?'처음으로':'돌아가기'}</button></div></div>`);
