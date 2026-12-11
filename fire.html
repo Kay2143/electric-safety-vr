@@ -1283,7 +1283,7 @@ function layout(ctx,draw){
     text(world==='bag'?'보너스':'만점 보너스',30,'400','#ffc928',40,DFONT); gap(6);
     text('어떤 게임을 할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
     text('게임은 40초예요. 끝나면 결과 화면으로 돌아와요.',30,'500','#c9d6df',44); gap(6); text('게임 중에 그만하려면 B나 Y 버튼을 2초 동안 꾹 눌러요.',28,'700','#ffc928',42); gap(18);
-    option('비행기 · 전투기를 조종해 고리를 지나고 바위와 열기구를 피해요','A','bonus_jet'); gap(14);
+    option('양궁 · 활시위를 당겨 과녁을 맞혀요','A','bonus_archery'); gap(14);
     option('버블건 · 비눗방울과 물총으로 꼬마들을 맞혀요','B','bonus_shoot'); gap(14);
     option(MODE==='all'?'나가기 · 게임 없이 처음으로 돌아가요':'나가기 · 게임 없이 체험 고르는 처음 화면으로 가요','C','bonus_exit'); gap(14);
     if(renderer.xr.isPresenting){ text('레이저로 가리키고 검지 버튼(트리거)을 당겨 골라요.',26,'500','#9fb3c1',38); gap(8); }
@@ -1500,7 +1500,7 @@ function onAction(key){
   else if(key==='home'){ if(MODE!=='all') goPlaza(); else returnHome(); }
   else if(key==='nextmission') showPanel('travel');
   else if(key==='bonus'){ bonusBack=ui.mode; showPanel('bonuspick'); }
-  else if(key==='bonus_jet') startBonus('jet');
+  else if(key==='bonus_archery') startBonus('archery');
   else if(key==='bonus_shoot') startBonus('shoot');
   else if(key==='bonusback') showPanel(bonusBack);
   else if(key==='pause_resume') hidePanel();
@@ -1512,19 +1512,19 @@ function onAction(key){
   else if(key==='modeback') showPanel('modepick');
   else if(key.startsWith('tr_')) startTravel(key.slice(3));
 }
-// 보너스 체험(전투기 조종): 별 3개일 때만. bonus_jet.js를 불러와 같은 화면(VR 포함)에서 이어서 탄다
+// 보너스 체험(양궁·버블건): 별 3개일 때만. bonus_archery.js·bonus_shoot.js를 불러와 같은 화면(VR 포함)에서 이어서 탄다
 // 중간에 나가기
 function openPause(){ if(panel.visible||fader.on||bonusOn) return; if(world==='fire') m2SprayStop(); if(audioOn) ding(); showPanel('pause'); }
 function quitToStart(){ rescueOn=false; timerEl.hidden=true; if(MODE!=='all'||PICK) goPlaza(); else returnHome(); }
 document.getElementById('bhBtn').addEventListener('click',()=>{ startAudio(); b3OpenBag(); });
 document.getElementById('quitBtn').addEventListener('click',()=>{ if(world==='house'||world==='fire'||world==='bag') openPause(); else if(world==='arrive'&&PICK) toast('지금이 처음 화면이에요'); else toast('이동 중이에요. 도착하면 나갈 수 있어요'); });
 let bonusOn=false, bonusBack='end';
-function startBonus(kind='jet'){ if(bonusOn||fader.on) return; const back=bonusBack; bonusOn=true; window.__bonusOn=true; hidePanel();
+function startBonus(kind='archery'){ if(bonusOn||fader.on) return; const back=bonusBack; bonusOn=true; window.__bonusOn=true; hidePanel();
   fadeTo(1,0.5,0x000000,async()=>{
-    let mod=null; try{ mod=await import(kind==='shoot'?'./bonus_shoot.js':'./bonus_jet.js'); }catch(e){ console.warn(e); }
+    let mod=null; try{ mod=await import(kind==='shoot'?'./bonus_shoot.js':'./bonus_archery.js'); }catch(e){ console.warn(e); }
     if(!mod){ bonusOn=false; window.__bonusOn=false; fadeTo(0,0.4); showPanel(back); toast('보너스 체험을 불러오지 못했어요'); return; }
     listener.setMasterVolume(0); renderer.setAnimationLoop(null);
-    (kind==='shoot'?mod.runShoot:mod.runJet)({renderer,onExit:()=>{ bonusOn=false; window.__bonusOn=false; listener.setMasterVolume(muted?0:1); clock.getDelta(); renderer.setAnimationLoop(gameLoop); fadeTo(0,0.6); showPanel(back); }});
+    (kind==='shoot'?mod.runShoot:mod.runArchery)({renderer,onExit:()=>{ bonusOn=false; window.__bonusOn=false; listener.setMasterVolume(muted?0:1); clock.getDelta(); renderer.setAnimationLoop(gameLoop); fadeTo(0,0.6); showPanel(back); }});
   }); }
 function openHazard(hz){ if(audioOn) whoosh();
   if(stage===3&&hz.id==='breaker'){ showStory('restore'); return; }
@@ -1697,7 +1697,7 @@ addEventListener('keydown',e=>{
     else if(ui.mode==='b3edu'&&(e.code==='Enter'||e.code==='Space')) onAction('b3next');
     else if(ui.mode==='question'&&/^(Digit|Numpad)[123]$/.test(e.code)) answer(+e.code.slice(-1)-1);
     else if(ui.mode==='depart'&&(e.code==='Enter'||e.code==='Space')) onAction('go_intro');
-    else if(ui.mode==='bonuspick'&&/^((Digit|Numpad)[123]|Key[ABC])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'bonus_jet':/[2B]$/.test(e.code)?'bonus_shoot':'bonus_exit');
+    else if(ui.mode==='bonuspick'&&/^((Digit|Numpad)[123]|Key[ABC])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'bonus_archery':/[2B]$/.test(e.code)?'bonus_shoot':'bonus_exit');
     else if(ui.mode==='modepick'&&/^((Digit|Numpad)[123]|Key[ABC])$/.test(e.code)) onAction(/[1A]$/.test(e.code)?'pick_elec':/[2B]$/.test(e.code)?'pick_fire':'pick_bag');
     else if(e.code==='Enter'||e.code==='Space'||e.code==='KeyE'){ if(ui.mode==='intro') onAction('start'); else if(ui.mode==='feedback') onAction('next'); else if(ui.mode==='end') onAction('restart'); else if(ui.mode==='fail') onAction('rewind'); else if(ui.mode==='story') onAction(STORY[ui.story].key); }
     else if(e.code==='Escape'&&ui.mode==='question') onAction('close');

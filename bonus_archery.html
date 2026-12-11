@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;padding:0}[hidden]{display:none!important}</style></head><body>
+<title>양궁 대회</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700&display=swap">
+<style>
+/* 보너스 양궁 게임만 따로 시험하는 페이지 */
+:root{ --bg:#e6f4e0; --ink:#3a2a4a; --muted:#6a5a7a; --pink:#e8322e; --purple:#2f8fe0; --card:#ffffff; --line:#efe6f7;
+  --display:"Black Han Sans","Noto Sans KR",system-ui,sans-serif; --body:"Noto Sans KR",system-ui,sans-serif; color-scheme:light; }
+html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font-family:var(--body)}
+#stage canvas{display:block;touch-action:none}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:linear-gradient(180deg,rgba(120,190,255,.55),rgba(170,220,150,.75))}
+.card{background:var(--card);border-radius:26px;padding:28px;max-width:540px;width:100%;box-sizing:border-box;display:grid;gap:14px;box-shadow:0 20px 60px rgba(90,50,130,.2)}
+.kicker{font:400 18px var(--display);color:var(--pink);letter-spacing:.06em}
+h1{margin:0;font:400 clamp(36px,7vw,54px)/1.05 var(--display);color:#1f2a44;text-wrap:balance}
+p{margin:0;line-height:1.6;color:var(--muted);font-size:16px}
+.who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.who div{background:var(--line);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.45;min-width:0}
+.who b{display:block;font-size:16px;color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+button{font:700 17px var(--body);border:0;border-radius:999px;padding:13px 22px;cursor:pointer;background:var(--pink);color:#fff}
+button.alt{background:var(--purple)}
+button.ghost{background:var(--line);color:#1f2a44}
+button:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
+small{color:var(--muted);font-size:13px;line-height:1.5}
+@media (max-width:420px){ .who{grid-template-columns:1fr} }
+</style>
+<div id="stage"></div>
+<div class="overlay" id="startUI">
+  <div class="card">
+    <div class="kicker">보너스 체험 · 60초</div>
+    <h1>양궁 대회</h1>
+    <p>한 손으로 활을 잡고, 다른 손으로 시위를 당겼다 놓아 과녁을 맞혀요. 정중앙(노란 가운데)이 10점!</p>
+    <div class="who">
+      <div><b>7m 과녁</b>점수 ×1</div>
+      <div><b>12m 과녁</b>점수 ×2</div>
+      <div><b>18m · 움직이는 과녁</b>점수 ×3</div>
+      <div><b>풍선</b>50점 · 황금 풍선 200점</div>
+    </div>
+    <p>VR: 시위에 손을 대고 검지 버튼을 누른 채 당겼다가 놓아요. A·X 버튼은 활 든 손 바꾸기. PC: 마우스를 누르고 있다가 놓기.</p>
+    <div class="btns"><button id="goBtn" type="button">시작!</button><button id="vrBtn" class="alt" type="button" hidden>VR로 시작</button><button id="arBtn" class="ghost" type="button" hidden>내 공간에서(MR)</button></div>
+    <small id="msg">MR은 퀘스트 3·3S에서 주변 실제 공간에 과녁이 나타나요.</small>
+  </div>
+</div>
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { runArchery } from './bonus_archery.js';
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,/OculusBrowser|Quest|Pico/i.test(navigator.userAgent)?1:2)); renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.xr.enabled=true; renderer.xr.setReferenceSpaceType('local-floor');
+document.getElementById('stage').appendChild(renderer.domElement);
+addEventListener('resize',()=>renderer.setSize(innerWidth,innerHeight));
+const startUI=document.getElementById('startUI'), msg=document.getElementById('msg');
+const back=()=>{ startUI.hidden=false; if(renderer.xr.isPresenting) renderer.xr.getSession().end(); };
+function go(ar=false){ startUI.hidden=true; runArchery({renderer,onExit:back,again:true,ar}); }
+document.getElementById('goBtn').addEventListener('click',()=>go(false));
+async function enter(mode){ try{ const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor']}); renderer.xr.setFoveation(1); await renderer.xr.setSession(s);
+  s.addEventListener('end',()=>{ startUI.hidden=false; }); go(mode==='immersive-ar'); }catch(e){ msg.textContent='VR을 시작하지 못했어요. 헤드셋 브라우저에서 열어 주세요.'; } }
+(async()=>{ try{ if(navigator.xr){ if(await navigator.xr.isSessionSupported('immersive-vr')) document.getElementById('vrBtn').hidden=false; if(await navigator.xr.isSessionSupported('immersive-ar')) document.getElementById('arBtn').hidden=false; } }catch(e){} })();
+document.getElementById('vrBtn').addEventListener('click',()=>enter('immersive-vr'));
+document.getElementById('arBtn').addEventListener('click',()=>enter('immersive-ar'));
+window.__go=go;
+</script>
