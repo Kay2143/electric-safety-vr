@@ -63,7 +63,9 @@ body.bag .brand, body.bag .mapcard, body.bag #mission{display:none!important}
 #bagHud{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:12px;padding:8px 10px 8px 16px;font-size:15px;font-variant-numeric:tabular-nums}
 #bagHud b{font:400 19px var(--display);color:var(--volt)}
 #bagHud #bhRoom{color:var(--muted)} #bagHud #bhKg.over{color:var(--bad);font-weight:700}
-#timer.warn{animation:tblink 1s steps(2) infinite} @keyframes tblink{50%{opacity:.4}}
+#timer.warn{animation:tblink 1s steps(2) infinite}
+#xpTime{padding:6px 16px;font:400 22px var(--display);color:#f1f5f7;font-variant-numeric:tabular-nums}
+#xpTime.warn{color:var(--bad);animation:tblink 1s steps(2) infinite} @keyframes tblink{50%{opacity:.4}}
 /* 소방 훈련: 소화기 사용 순서 표, 조준점, 터치 버튼 */
 #pass{position:fixed;top:50%;transform:translateY(-50%);left:max(16px,env(safe-area-inset-left,0px));pointer-events:none;padding:10px 14px;font-size:14px;line-height:1.7;min-width:190px}
 #pass b{display:block;font:400 17px var(--display);color:var(--volt);margin-bottom:2px}
@@ -101,6 +103,7 @@ body.bag .brand, body.bag .mapcard, body.bag #mission{display:none!important}
   </div>
 </div>
 <div class="bottom">
+  <div id="xpTime" class="card" hidden>남은 시간 3:00</div>
   <div id="timer" class="card" hidden>30</div>
   <div id="toast" class="card" hidden></div>
   <button class="btn" id="act" type="button" hidden>살펴보기</button>
@@ -207,6 +210,11 @@ const HZ = id => HAZARDS.find(h=>h.id===id);
 const EXPLORE = ['strip','cord','rug','fridge','dryer'];
 let stage = 0, power = false;
 const RESCUE_SEC = 30; let rescueT = 0, rescueOn = false, rescuedInTime = false;
+// 체험 제한 시간 3분 (아래 xpStart·xpTick) · 나가기 확인 안내판 상태
+const XP_SEC=180, XP={on:false,left:XP_SEC,kind:null,warned:{}};
+const xpEl=document.getElementById('xpTime');
+const mmss=s=>{ s=Math.max(0,Math.ceil(s)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
+let pauseBack=null, pauseStart=false;
 const ROOMS = [
   { id:'living',  name:'거실',     x0:-5, x1:1, z0:-4, z1:1 },
   { id:'kitchen', name:'주방',     x0:1,  x1:5, z0:-4, z1:1 },
@@ -1237,6 +1245,7 @@ function layout(ctx,draw){
     text('민준이네 집, 정전의 밤',56,'400','#f1f5f7',68,DFONT); gap(18);
     text('비 오는 밤, 학원에서 돌아온 민준이. 현관문을 열었더니 집 안이 깜깜해요. 어디선가 타는 냄새도 나요. 손전등을 들고, 길잡이 빛 "반짝이"를 따라 집 안의 전기 위험을 찾아 고쳐요.',31,'500','#c9d6df',46); gap(18);
     text('1막 분전반 확인 → 2막 위험 5가지 찾기 → 3막 긴급 구조',28,'700','#ffc928',42); gap(10);
+    text('체험 시간은 3분이에요. 시간이 다 되면 처음 화면으로 돌아가요.',26,'700','#ffb3a8',38); gap(8);
     text(renderer.xr.isPresenting?'왼손 스틱으로 걷고, 오른손 스틱으로 돌아요. 쥐기 버튼으로 바닥을 가리켜 순간이동해요. 검지 버튼으로 골라요.':TOUCH?'왼쪽 아래 동그라미로 걷고, 화면을 끌어서 둘러봐요. 가까이 가면 [살펴보기] 버튼이 나와요.':'W·A·S·D 또는 방향키로 걷고, 마우스로 끌어서 둘러봐요. 가까이 가서 E 키나 [살펴보기] 버튼을 눌러요.',28,'700','#f1f5f7',42); gap(10);
     text('소리를 켜 두면 아직 못 찾은 위험이 "띠링" 하고 자리를 알려 줘요.',26,'500','#9fb3c1',38); gap(32);
     cta('모험 시작','start');
@@ -1247,6 +1256,7 @@ function layout(ctx,draw){
     text('컨트롤러를 쥐고 아래 버튼을 하나씩 실제로 눌러 봐요. 누르면 초록색으로 바뀌어요.',28,'500','#c9d6df',40); gap(16);
     rows.forEach(([k,act,use],i)=>{ const ok=!!tut.done[k], extra=k==='hold'&&!ok&&tut.holdT>0?` (${tut.holdT.toFixed(1)}초)`:''; option(`${act}${extra} → ${use}`,ok?'✓':i,null,ok?'right':null); gap(10); });
     if(T.tip){ gap(4); text(T.tip,26,'500','#9fb3c1',38); }
+    gap(4); text('체험 시간은 3분이에요. 그만하려면 왼손목 아래 빨간 "나가기"를 겨누고 트리거, 또는 B·Y 버튼을 2초 꾹 눌러요.',26,'700','#ffb3a8',38);
     gap(18);
     if(n===rows.length) text('잘했어요! 곧 시작해요',34,'700','#38c97a',46);
     else cta(`건너뛰기 (${n}/${rows.length})`,'tut_skip',true);
@@ -1308,10 +1318,22 @@ function layout(ctx,draw){
     option('버블건 · 비눗방울과 물총으로 꼬마들을 맞혀요','B','bonus_shoot'); gap(14);
     option(MODE==='all'?'나가기 · 게임 없이 처음으로 돌아가요':'나가기 · 게임 없이 체험 고르는 처음 화면으로 가요','C','bonus_exit'); gap(14);
     if(renderer.xr.isPresenting){ text('레이저로 가리키고 검지 버튼(트리거)을 당겨 골라요.',26,'500','#9fb3c1',38); gap(8); }
+  } else if(ui.mode==='timeup'){
+    text('시간 끝',30,'400','#ffc928',40,DFONT); gap(6);
+    text('3분이 다 됐어요!',56,'400','#f1f5f7',68,DFONT); gap(14);
+    text(world==='house'?`위험 ${HAZARDS.length}개 중 ${Object.keys(fixed).length}개를 고쳤어요. 여기까지 잘했어요!`:'소방 훈련을 여기까지 해냈어요. 잘했어요!',32,'700','#38c97a',46); gap(8);
+    text('다음 친구도 체험할 수 있게 처음 화면으로 돌아가요.',30,'500','#c9d6df',44); gap(22);
+    cta(MODE==='all'?'처음으로 돌아가기':'처음 화면으로','timeup_exit'); gap(8);
+  } else if(ui.mode==='pause'&&pauseStart){
+    text('잠깐 멈춤',30,'400','#ffc928',40,DFONT); gap(6);
+    text('VR에서 나갈까요?',56,'400','#f1f5f7',68,DFONT); gap(14);
+    text('지금은 처음 화면이에요. 나가면 헤드셋의 브라우저 화면으로 돌아가요.',30,'500','#c9d6df',44); gap(22);
+    option('계속하기 · 처음 화면에 그대로 있어요','A','pause_resume'); gap(14);
+    option('VR 끝내기 · 브라우저 화면으로 나가요','B','pause_endvr'); gap(8);
   } else if(ui.mode==='pause'){
     text('잠깐 멈춤',30,'400','#ffc928',40,DFONT); gap(6);
     text('체험을 그만할까요?',56,'400','#f1f5f7',68,DFONT); gap(14);
-    text('나가면 지금까지 한 것은 저장되지 않고 처음 화면으로 돌아가요.',30,'500','#c9d6df',44); gap(22);
+    text(XP.on?'멈춘 동안에는 남은 시간이 줄지 않아요. 나가면 지금까지 한 것은 저장되지 않고 처음 화면으로 돌아가요.':'나가면 지금까지 한 것은 저장되지 않고 처음 화면으로 돌아가요.',30,'500','#c9d6df',44); gap(22);
     option('계속하기 · 하던 체험으로 돌아가요','A','pause_resume'); gap(14);
     option('나가기 · 처음 화면으로 가요','B','pause_exit'); gap(8);
   } else if(ui.mode==='modepick'){
@@ -1502,7 +1524,7 @@ function answer(i){
 let failT=0, failHz=null;
 function rewind(){ stopFire(); if(audioOn) whoosh(); ui.chosen=null; showPanel('question',ui.hz); }
 function resetGame(){ for(const o of [solved,fixed,tried]) for(const k in o) delete o[k];
-  stage=0; power=false; powerAnim=0; setFriendPose('shock'); setPowerLevel(0); rescueOn=false; rescuedInTime=false; timerEl.hidden=true; stopFire(); setLever(false);
+  stage=0; power=false; powerAnim=0; setFriendPose('shock'); setPowerLevel(0); rescueOn=false; rescuedInTime=false; timerEl.hidden=true; xpStop(); stopFire(); setLever(false);
   HAZARDS.forEach(h=>applySolvedVisual(h,false)); updateProgress(); torch.intensity=0; guide.visible=false;
   player.x=START.x; player.z=START.z; yaw=START.yaw; pitch=-0.04; rig.position.set(player.x,rig.position.y,player.z); if(renderer.xr.isPresenting) rig.rotation.y=yaw; }
 // 전기 다시 켜기: 조명이 깜빡이며 차례로 켜진다
@@ -1554,7 +1576,7 @@ function tutPoll(dt){ if(!tut||!panel.visible||ui.mode!=='tut') return; const se
 function showStory(id){ ui.story=id; showPanel('story'); }
 function onAction(key){
   if(key==='tut_skip'){ if(tut&&performance.now()-tut.t0>1500) tutFinish(); return; }
-  if(key==='start'){ started=true; startAudio(); hidePanel(); stage=1; torch.intensity=TORCH_I; guide.visible=true; placeGuide(true); wristDirty=true; }
+  if(key==='start'){ started=true; startAudio(); hidePanel(); stage=1; torch.intensity=TORCH_I; guide.visible=true; placeGuide(true); xpStart('elec'); wristDirty=true; }
   else if(key==='close') hidePanel();
   else if(key.startsWith('opt')) answer(+key.slice(3));
   else if(key==='rewind') rewind();
@@ -1567,7 +1589,7 @@ function onAction(key){
   else if(key.startsWith('b3')) b3Action(key);
   else if(key==='next'){ const hz=ui.hz;
     if(hz.id==='breaker'&&stage===1){ showStory('call'); }
-    else if(hz.id==='fan'){ stage=5; fanfare(); celebrateHere(CEL.house); guide.visible=false; showPanel('end'); }
+    else if(hz.id==='fan'){ stage=5; xpStop(); fanfare(); celebrateHere(CEL.house); guide.visible=false; showPanel('end'); }
     else if(stage===2&&EXPLORE.every(id=>id in fixed)){ stage=3; showStory('allfixed'); }
     else hidePanel(); wristDirty=true; }
   else if(key==='restart'){ if(MODE!=='all') goPlaza(); else if(world!=='house') returnHome(); else { resetGame(); showPanel('intro'); } }
@@ -1577,8 +1599,10 @@ function onAction(key){
   else if(key==='bonus_archery') startBonus('archery');
   else if(key==='bonus_shoot') startBonus('shoot');
   else if(key==='bonusback') showPanel(bonusBack);
-  else if(key==='pause_resume') hidePanel();
-  else if(key==='pause_exit') quitToStart();
+  else if(key==='pause_resume') pauseResume();
+  else if(key==='pause_exit'){ pauseBack=null; quitToStart(); }
+  else if(key==='pause_endvr'){ pauseResume(); renderer.xr.getSession()?.end(); }
+  else if(key==='timeup_exit') quitToStart();
   else if(key==='bonus_exit'){ if(MODE!=='all'||PICK) goPlaza(); else returnHome(); }
   else if(key==='pick_elec'||key==='pick_fire'){ MODE=key==='pick_elec'?'elec':'fire'; ggLead(); }
   else if(key==='pick_bag'){ MODE='bag'; ggLead(); }
@@ -1588,10 +1612,41 @@ function onAction(key){
 }
 // 보너스 체험(양궁·버블건): 별 3개일 때만. bonus_archery.js·bonus_shoot.js를 불러와 같은 화면(VR 포함)에서 이어서 탄다
 // 중간에 나가기
-function openPause(){ if(panel.visible||fader.on||bonusOn) return; if(world==='fire') m2SprayStop(); if(audioOn) ding(); showPanel('pause'); }
-function quitToStart(){ rescueOn=false; timerEl.hidden=true; if(MODE!=='all'||PICK) goPlaza(); else returnHome(); }
+// 나가기는 어느 장면에서나 된다: 손목 아래 빨간 '나가기' 버튼 · B·Y 버튼 2초 꾹 · 화면의 나가기 버튼 · Esc
+// 안내판이 떠 있을 때 누르면 그 안내판을 기억해 두었다가 '계속하기'에서 다시 띄운다
+function atStartScreen(){ return panel.visible&&((world==='arrive'&&(ui.mode==='modepick'||ui.mode==='depart'))||(MODE==='all'&&world==='house'&&!started&&ui.mode==='intro')); }
+function requestExit(){
+  if(bonusOn||fader.on) return;
+  if(panel.visible&&ui.mode==='pause') return;
+  if(panel.visible&&ui.mode==='timeup'){ onAction('timeup_exit'); return; }
+  if(world==='travel'||(world==='arrive'&&!panel.visible)){ toast('처음 화면으로 돌아가요'); quitToStart(); return; }   // 이동 중·꽁드리를 따라가는 중
+  const start=atStartScreen();
+  if(start&&!renderer.xr.isPresenting){ toast('지금이 처음 화면이에요'); return; }
+  if(world==='fire') m2SprayStop();
+  pauseBack=panel.visible?{mode:ui.mode,hz:ui.hz,story:ui.story,chosen:ui.chosen,tut}:null; pauseStart=start;
+  if(audioOn) ding(); showPanel('pause'); }
+const openPause=requestExit;
+function pauseResume(){ const b=pauseBack; pauseBack=null; pauseStart=false; if(!b){ hidePanel(); return; }
+  ui.story=b.story; ui.chosen=b.chosen;
+  if(b.mode==='tut'&&b.tut){ tut=b.tut; tut.t0=performance.now(); showPanel('tut'); return; }
+  tutPass=true; showPanel(b.mode,b.hz); }
+function quitToStart(){ pauseBack=null; pauseStart=false; rescueOn=false; timerEl.hidden=true; xpStop(); if(MODE!=='all'||PICK) goPlaza(); else returnHome(); }
+// 체험 제한 시간 3분: 전기는 '모험 시작', 소방은 '훈련 시작'부터 잰다 (비상가방은 원래 있던 3분 타이머를 그대로 쓴다). 잠깐 멈춤 동안에는 줄지 않는다
+function xpStart(kind){ XP.on=true; XP.left=XP_SEC; XP.kind=kind; XP.warned={}; xpEl.textContent='남은 시간 '+mmss(XP_SEC); xpEl.classList.remove('warn'); xpEl.hidden=false; wristDirty=true; }
+function xpStop(){ XP.on=false; xpEl.hidden=true; xpEl.classList.remove('warn'); wristDirty=true; }
+function xpTick(real){ if(!XP.on||bonusOn) return; if(panel.visible&&ui.mode==='pause') return;
+  if((XP.kind==='elec'&&world!=='house')||(XP.kind==='fire'&&world!=='fire')){ xpStop(); return; }
+  const before=Math.ceil(XP.left); XP.left=Math.max(0,XP.left-real); const s=Math.ceil(XP.left);
+  if(s!==before){ xpEl.textContent='남은 시간 '+mmss(s); xpEl.classList.toggle('warn',s<=30); wristDirty=true;
+    if(s===60&&!XP.warned[60]){ XP.warned[60]=1; toast('1분 남았어요'); }
+    if(s===30&&!XP.warned[30]){ XP.warned[30]=1; toast('30초 남았어요! 서둘러요'); } }
+  if(XP.left<=0) xpTimeUp(); }
+function xpTimeUp(){ const k=XP.kind; xpStop();
+  if(k==='elec'){ rescueOn=false; timerEl.hidden=true; guide.visible=false; }
+  if(k==='fire'){ m2SprayStop(); m2Drop(); m2Alarm(false); }
+  pauseBack=null; pauseStart=false; if(audioOn) ding(); haptic(0.6,120); showPanel('timeup'); }
 document.getElementById('bhBtn').addEventListener('click',()=>{ startAudio(); b3OpenBag(); });
-document.getElementById('quitBtn').addEventListener('click',()=>{ if(world==='house'||world==='fire'||world==='bag') openPause(); else if(world==='arrive'&&PICK) toast('지금이 처음 화면이에요'); else toast('이동 중이에요. 도착하면 나갈 수 있어요'); });
+document.getElementById('quitBtn').addEventListener('click',()=>{ startAudio(); requestExit(); });
 let bonusOn=false, bonusBack='end';
 function startBonus(kind='archery'){ if(bonusOn||fader.on) return; const back=bonusBack; bonusOn=true; window.__bonusOn=true; hidePanel();
   fadeTo(1,0.5,0x000000,async()=>{
@@ -1672,7 +1727,16 @@ function pollTrigger(){ const ses=renderer.xr.getSession(); if(!ses) return; let
   for(const src of ses.inputSources){ i++; const p=!!src.gamepad?.buttons?.[0]?.pressed, rise=p&&!trigDown.get(src); trigDown.set(src,p);
     if(!rise||!panel.visible||window.__bonusOn||performance.now()-lastPanelAct<350) continue;
     const c=controllers.find(k=>k.userData.hand&&k.userData.hand===src.handedness)||controllers[i]; if(!c) continue;
-    castFromController(c); const r=pickRay(); if(r&&r.type==='panel'&&buttonAt(r.hit.uv)){ lastPanelAct=performance.now(); activate(r,c); } } }
+    castFromController(c); const r=pickRay(); if(r&&((r.type==='panel'&&buttonAt(r.hit.uv))||r.type==='exit')){ lastPanelAct=performance.now(); activate(r,c); } } }
+// B·Y 버튼: 짧게 누르면 앉기/서기(소방은 낮은 자세), 2초 꾹 누르면 나가기. 어느 장면에서나 (보너스 게임도 B·Y 2초)
+let byHold=0, byFired=false, byWas=false;
+function pollBY(dt){ const ses=renderer.xr.getSession(); if(!ses) return; let b=false; for(const src of ses.inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;
+  if(b){ byHold+=dt; if(!byFired&&byHold>=2){ byFired=true; requestExit(); } else if(!byFired&&byHold>0.6&&frame%12===0) for(const c of controllers) hapticC(c,0.25,40); }
+  else if(byWas){ if(!byFired&&byHold<0.6) byTap(); byHold=0; byFired=false; }
+  byWas=b; }
+function byTap(){ if(panel.visible||fader.on) return;
+  if(world==='fire') m2Crouch(!M2.crouch);
+  else if((world==='house'&&started)||world==='bag'){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; } }
 // 멀미 줄이기: 움직이는 동안 시야 가장자리를 부드럽게 어둡게 한다 (눈 가운데만 보이게). VR에서만
 const vigMat=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false,uniforms:{uA:{value:0}},
   vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -1698,13 +1762,9 @@ function walkVR(dt){
   // 퀘스트가 손 추적 같은 입력을 함께 넘겨도 0 값이 스틱 값을 덮어쓰지 않게, 가장 크게 민 값을 쓴다
   const stick=ax=>{ let x=ax[2]||0, y=ax[3]||0; if(Math.hypot(ax[0]||0,ax[1]||0)>Math.hypot(x,y)){ x=ax[0]||0; y=ax[1]||0; } return [x,y]; };
   for(const src of session.inputSources){ const gp=src.gamepad; if(!gp||!gp.axes) continue; const [x,y]=stick(gp.axes);
-    if(gp.buttons[5]?.pressed) seatBtn=true;   // B 또는 Y 버튼: 앉기/서기
     if(src.handedness==='right'){ if(Math.abs(x)>0.7&&Math.abs(x)>Math.abs(y)&&snapReady){ rig.rotation.y-=Math.sign(x)*Math.PI/6; snapReady=false; vigFlash=0.22; } if(Math.abs(x)<0.3) snapReady=true;
       if(Math.abs(y)>0.3&&Math.abs(y)>Math.abs(x)&&Math.abs(y)>Math.hypot(mvx,mvy)){ mvx=0; mvy=y; } }
     else if(Math.hypot(x,y)>Math.hypot(mvx,mvy)){ mvx=x; mvy=y; } }
-  if(seatBtn&&!seatBtnDown&&world==='fire'){ m2Crouch(!M2.crouch); }
-  else if(seatBtn&&!seatBtnDown){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; }
-  seatBtnDown=seatBtn;
   if(Math.hypot(mvx,mvy)<0.15) return;
   camera.getWorldDirection(_d); _d.y=0; _d.normalize();
   vigT=Math.max(vigT,0.85*Math.min(1,Math.hypot(mvx,mvy)));
@@ -1714,6 +1774,7 @@ function walkVR(dt){
 // 선택(레이캐스트)
 const ray=new THREE.Raycaster(), _sp=new THREE.Vector3();
 function pickRay(){
+  if(wrist.visible&&wrist.parent&&renderer.xr.isPresenting){ const h=ray.intersectObject(exitTag)[0]; if(h) return {type:'exit',hit:h}; }
   if(panel.visible){ const h=ray.intersectObject(panel)[0]; return h?{type:'panel',hit:h}:null; }
   if(wrist.visible&&wrist.parent&&(world==='house'||world==='fire'||world==='bag')&&!(world==='fire'&&M2.held)){ const h=ray.intersectObject(wrist)[0]; if(h) return {type:'wrist',hit:h}; }
   if(world==='bag'){ if(!B3.built||B3.stage!==2) return null; const h=ray.intersectObjects(B3.hit.filter(o=>o.visible))[0]; return h?{type:'b3',id:h.object.userData.b3,hit:h}:null; }
@@ -1738,7 +1799,8 @@ const distTo=hz=>Math.hypot(player.x-hz.anchor[0],player.z-hz.anchor[1]);
 function activate(res,c=null){
   if(!res) return;
   if(res.type==='panel'){ const b=buttonAt(res.hit.uv); if(b) onAction(b.key); }
-  else if(res.type==='wrist'){ if(world==='bag'&&B3.stage===2) b3OpenBag(); else openPause(); }
+  else if(res.type==='exit') requestExit();
+  else if(res.type==='wrist'){ if(world==='bag'&&B3.stage===2) b3OpenBag(); else requestExit(); }
   else if(res.type==='b3') b3Click(res.id);
   else if(res.type==='ext'){ if(Math.hypot(player.x-res.ext.x,player.z-res.ext.z)<=2.6) m2Pick(res.ext.id,c); else toast('보관함 가까이 가서 골라요'); }
   else if(res.type==='hz'&&started){ if(distTo(res.hz)<=3.6) openHazard(res.hz); else toast(`조금 더 가까이 가 보세요 · ${res.hz.where}`); }
@@ -1761,6 +1823,8 @@ addEventListener('keydown',e=>{
   if(window.__bonusOn) return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
   keys[e.code]=true; if(audioOn) startAudio();
+  if(e.code==='Escape'&&!(panel.visible&&(ui.mode==='question'||ui.mode==='b3bag'))){ e.preventDefault(); requestExit(); return; }
+  if(panel.visible&&ui.mode==='timeup'&&(e.code==='Enter'||e.code==='Space')){ onAction('timeup_exit'); return; }
   // 소방 훈련: R 안전핀 · 스페이스(누르고 있기) 분사 · C 낮은 자세 · E 소화기 집기
   if(world==='fire'&&!panel.visible){
     if(e.code==='KeyR') m2Pin(); else if(e.code==='Space') m2SprayStart(); else if(e.code==='KeyC') m2Crouch(!M2.crouch); else if(e.code==='KeyE') m2PickNear();
@@ -1795,7 +1859,7 @@ for(let i=0;i<2;i++){
   line.scale.z=4; c.add(line); c.userData.line=line;
   const dot=new THREE.Mesh(new THREE.SphereGeometry(0.012,12,8),new THREE.MeshBasicMaterial({color:0xffc928,toneMapped:false})); dot.position.z=-4; c.add(dot); c.userData.dot=dot;
   c.addEventListener('selectstart',()=>{ if(window.__bonusOn) return; try{ startAudio(); }catch(e){} if(performance.now()-lastPanelAct<350) return; castFromController(c); let r=pickRay();
-    if(r&&r.type==='panel') lastPanelAct=performance.now();
+    if(r&&(r.type==='panel'||r.type==='exit')) lastPanelAct=performance.now();
     if(r&&r.type==='ext'&&M2.held) r=null;   // 소화기를 든 채로는 검지 버튼이 '손잡이 쥐기'
     if(r) activate(r,c); else if(panel.visible) return; else if(world==='fire') m2Trigger(c,true); else interact(); });
   c.addEventListener('selectend',()=>{ if(window.__bonusOn) return; if(world==='fire') m2Trigger(c,false); });
@@ -1827,6 +1891,11 @@ function updateTeleport(){ if(!tele.from){ teleRing.visible=false; return; }
 const wcan=cvs(512,300), wctx=wcan.getContext('2d'), wtex=new THREE.CanvasTexture(wcan); wtex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(0.17,0.1),new THREE.MeshBasicMaterial({map:wtex,transparent:true,toneMapped:false,depthWrite:false}));
 wrist.renderOrder=15; wrist.visible=false;
+// 손목 화면 아래 빨간 '나가기' 버튼: 오른손 레이저로 겨누고 트리거. 안내판·이동 중·소화기를 든 때에도 눌린다
+const exitTag=(()=>{ const c=cvs(256,96), x=c.getContext('2d'); rr(x,4,4,248,88,44); x.fillStyle='#d8342a'; x.fill(); x.lineWidth=5; x.strokeStyle='#fff'; x.stroke();
+  x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle'; x.font=`800 40px ${FONT}`; x.fillText('나가기',128,40); x.font=`600 18px ${FONT}`; x.fillText('겨누고 트리거',128,72);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(0.075,0.028),new THREE.MeshBasicMaterial({map:t,transparent:true,toneMapped:false,depthWrite:false})); m.renderOrder=16; m.position.set(0.045,-0.068,0.002); wrist.add(m); return m; })();
 let wristMsg='', wristMsgT=0;
 function drawWrist(line,secs){ if(world==='bag') return drawWristBag(line,secs);
   const x=wctx; x.clearRect(0,0,512,300); rr(x,4,4,504,292,28); x.fillStyle='rgba(10,20,28,.92)'; x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,201,40,.6)'; x.stroke();
@@ -1834,9 +1903,9 @@ function drawWrist(line,secs){ if(world==='bag') return drawWristBag(line,secs);
   x.fillStyle='#a9bccb'; x.font=`700 24px ${FONT}`; x.textAlign='right'; x.fillText(`${curRoom.name} · 고친 위험 ${Object.keys(fixed).length}/${HAZARDS.length}`,484,30); x.textAlign='left';
   HAZARDS.forEach((hz,i)=>{ x.fillStyle= hz.id in fixed?(solved[hz.id]?'#38c97a':'#ff6b5a'):'rgba(255,255,255,.18)'; rr(x,28+i*46,76,38,12,6); x.fill(); });
   x.font=`700 30px ${FONT}`; x.fillStyle='#f1f5f7'; wrap(x,wristMsgT>0?wristMsg:line,456).slice(0,3).forEach((l,i)=>x.fillText(l,28,112+i*40));
-  if(secs!=null){ x.fillStyle='#ff6b5a'; x.font=`400 44px ${DFONT}`; x.textAlign='right'; x.fillText(`${secs}초`,484,228); x.textAlign='left'; }
-  x.fillStyle='#7f93a2'; x.font=`500 20px ${FONT}`; x.fillText(seated?'B·Y 버튼: 서서 하기':'B·Y 버튼: 앉아서 하기',28,262);
-  x.fillStyle='#ffc928'; x.font=`700 22px ${FONT}`; x.textAlign='right'; x.fillText('여기를 겨누고 트리거 → 나가기',484,262); x.textAlign='left';
+  if(secs!=null){ x.fillStyle=typeof secs==='string'&&XP.left>30?'#ffc928':'#ff6b5a'; x.font=`400 44px ${DFONT}`; x.textAlign='right'; x.fillText(typeof secs==='string'?secs:`${secs}초`,484,228); x.textAlign='left'; }
+  x.fillStyle='#7f93a2'; x.font=`500 20px ${FONT}`; x.fillText(world==='fire'?'B·Y 짧게: 낮은 자세':seated?'B·Y 짧게: 서서 하기':'B·Y 짧게: 앉아서 하기',28,262);
+  x.fillStyle='#ffc928'; x.font=`700 22px ${FONT}`; x.textAlign='right'; x.fillText('나가기: 아래 빨간 버튼 · B·Y 2초',484,262); x.textAlign='left';
   wtex.needsUpdate=true; }
 // 손이 정해지면 손전등은 오른손, 손목 화면은 왼손에 붙인다
 function attachHands(){ if(!renderer.xr.isPresenting) return;
@@ -2303,7 +2372,7 @@ function makeM2Q(){ M2Q={
     explain:'불이 천장까지 번지면 소화기로 끄기 어려워요. 바로 대피해요. 연기는 위로 올라가니 몸을 낮추고, 젖은 수건이나 옷소매로 코와 입을 막아요. 정전되면 멈출 수 있는 엘리베이터는 타지 않아요.'}),
 }; }
 const M2STORY={
-  m2intro:{kicker:MODE==='all'?'미션 2 · 소방 체험':'소방 체험',title:'불을 끄는 소방 대원이 되어 볼까요?',img:'img/fire_ext_steps.jpg',lead:'불의 종류에 맞는 소화기를 골라 직접 불을 꺼요.',
+  m2intro:{kicker:MODE==='all'?'미션 2 · 소방 체험':'소방 체험',title:'불을 끄는 소방 대원이 되어 볼까요?',img:'img/fire_ext_steps.jpg',lead:'불의 종류에 맞는 소화기를 골라 직접 불을 꺼요. 훈련 시간은 3분이에요.',
     steps:['몸통을 잡고 안전핀을 뽑아요','노즐을 잡고 불 쪽으로 향해요','손잡이를 꽉 움켜쥐어요','바람을 등지고 골고루 쏴요'],tail:'불이 커지면 끄기보다 대피가 먼저예요.',cta:'훈련 시작',key:'m2start'},
   m2pick:{pic:'img/m2pick.jpg',kicker:'초기 진압',title:'알맞은 소화기를 골라요',body:'멀티탭에서 난 전기 불이에요. 뒤쪽 빨간 소화기 보관함에서 소화기를 하나 골라 집어요. (화면: 가까이 가서 클릭 또는 E · VR: 왼손을 소화기 손잡이에 대고 쥐기 버튼. 그다음 오른손 검지 버튼으로 안전핀을 뽑고, 오른손 쥐기 버튼으로 노즐을 잡아 겨눈 뒤, 검지 버튼을 꾹 눌러 분사해요)',cta:'보관함으로',key:'m2ok'},
   m2oil:{pic:'img/m2oil.jpg',kicker:'두 번째 불',title:'주방에서 또 불이!',body:'프라이팬의 식용유에 불이 붙었어요. 식용유 불에는 어떤 소화기가 알맞을까요? 들고 있는 것을 쓰거나, 보관함에서 다시 골라도 돼요.',cta:'주방으로',key:'m2ok'},
@@ -2435,7 +2504,7 @@ function m2Reset(){ makeM2Q(); for(const k of Object.keys(solved)) if(k.startsWi
   M2.smoke.material.opacity=0; M2.smoke2.material.opacity=0; M2.smoke.position.y=HC-0.05; M2.smoke2.position.y=HC-0.3; fireScene.fog=null;
   for(const b of M2.guides) b.visible=false; for(const sp of M2.puffs) sp.material.opacity=0;
   m2Cap('소방 훈련장'); updatePassUI(); }
-function m2Leave(){ m2SprayStop(); m2Drop(); m2Alarm(false); activeSolids=solids; M2.crouch=false; document.body.classList.remove('fire');
+function m2Leave(){ if(XP.kind==='fire') xpStop(); m2SprayStop(); m2Drop(); m2Alarm(false); activeSolids=solids; M2.crouch=false; document.body.classList.remove('fire');
   for(const id of ['pass','cross','fireBtns']) document.getElementById(id).hidden=true; }
 function m2Cap(s){ travelCap.textContent=s; travelCap.hidden=false; wristMsg=s; wristMsgT=0; wristDirty=true; }
 
@@ -2603,7 +2672,7 @@ function m2Alarm(on){ clearInterval(M2.alarmI); M2.alarmI=null; if(!on||!audioOn
 function m2Action(key){
   if(key==='m2go') m2Enter();
   else if(key==='m2back'){ hidePanel(); fadeTo(1,0.5,0x000000,()=>{ m2Leave(); arrive(); }); }
-  else if(key==='m2start'){ hidePanel(); M2.stage=1; M2.fires.elec.lit=true; M2.fires.elec.hp=0.85; m2Alarm(true); m2Cap('화재 경보! 거실 멀티탭에서 불이 났어요');
+  else if(key==='m2start'){ hidePanel(); xpStart('fire'); M2.stage=1; M2.fires.elec.lit=true; M2.fires.elec.hp=0.85; m2Alarm(true); m2Cap('화재 경보! 거실 멀티탭에서 불이 났어요');
     setTimeout(()=>{ if(world==='fire'&&M2.stage===1){ ui.chosen=null; showPanel('question',M2Q.report); } },2200); }
   else if(key==='m2ok'){ hidePanel(); wristDirty=true; }
   else if(key==='m2getk'){ hidePanel(); m2Pick('k'); m2Cap('K급 소화기로 프라이팬 불을 꺼요'); wristDirty=true; }
@@ -2631,7 +2700,7 @@ function m2FireOut(id){ ding(); haptic(0.4,120); m2SprayStop();
     setTimeout(()=>{ if(world!=='fire') return; M2.stage=5; const c=M2.fires.curtain; c.lit=true; c.hp=1; c.boost=0.8; M2.curtain.material=M(0x3a2a20,{roughness:1}); m2Alarm(true); m2Cap('커튼으로 불이 번졌어요!');
       M2.smoke.material.opacity=0.55; M2.smoke2.material.opacity=0.35; setTimeout(()=>{ if(world==='fire'&&M2.stage===5){ ui.chosen=null; showPanel('question',M2Q.evac); } },1800); },1600); }
 }
-function m2Finish(){ M2.stage=7; M2.goals.smoke=true; /* 낮은 자세는 인식이 어려워 항상 통과 (안내는 계속 한다) */ m2Alarm(false); fanfare(); celebrateHere(CEL.fire); fadeTo(0.7,0.4,0xffffff,()=>{ fadeTo(0,0.8); showPanel('m2end'); }); }
+function m2Finish(){ xpStop(); M2.stage=7; M2.goals.smoke=true; /* 낮은 자세는 인식이 어려워 항상 통과 (안내는 계속 한다) */ m2Alarm(false); fanfare(); celebrateHere(CEL.fire); fadeTo(0.7,0.4,0xffffff,()=>{ fadeTo(0,0.8); showPanel('m2end'); }); }
 
 /* ---------- 매 프레임 ---------- */
 const _tp=new THREE.Vector3(), _ad=new THREE.Vector3(), _cv=new THREE.Vector3(), _hp=new THREE.Vector3();
@@ -3049,6 +3118,7 @@ function drawWristBag(line,secs){
   rr(x,28,76,456,12,6); x.fillStyle='rgba(255,255,255,.18)'; x.fill(); rr(x,28,76,Math.max(12,456*Math.min(1,kg/B3_CAPKG)),12,6); x.fillStyle=kg>B3_MAXKG?'#ff6b5a':'#38c97a'; x.fill(); x.fillStyle='#ffc928'; x.fillRect(28+456*B3_MAXKG/B3_CAPKG-2,70,4,24);
   x.font=`700 30px ${FONT}`; x.fillStyle='#f1f5f7'; wrap(x,wristMsgT>0?wristMsg:line,456).slice(0,3).forEach((l,i)=>x.fillText(l,28,112+i*40));
   if(secs!=null){ x.fillStyle=secs<=30?'#ff6b5a':'#ffc928'; x.font=`400 44px ${DFONT}`; x.textAlign='right'; x.fillText(b3Time(secs),484,228); x.textAlign='left'; }
+  x.fillStyle='#7f93a2'; x.font=`500 20px ${FONT}`; x.fillText('나가기: 아래 빨간 버튼',28,262);
   x.fillStyle='#ffc928'; x.font=`700 22px ${FONT}`; x.textAlign='right'; x.fillText('여기를 겨누고 트리거 → 가방 보기',484,262); x.textAlign='left';
   wtex.needsUpdate=true; }
 
@@ -3103,7 +3173,8 @@ function gameLoop(){
   const raw=clock.getDelta(), dt=Math.min(raw,0.05), t=clock.elapsedTime, vr=renderer.xr.isPresenting; frame++;
   const real=Math.min(raw,0.5);   // 제한 시간·사고 장면은 실제 시간으로 잰다
   updateFader(real); voiceTick();
-  if(vr){ vrFrames++; pollTrigger(); stickHint(dt); tutPoll(real); } else vrFrames=0;
+  if(vr){ vrFrames++; pollTrigger(); pollBY(real); stickHint(dt); tutPoll(real); } else vrFrames=0;
+  xpTick(real);
   updateVig(dt,vr); updateVrTip(real,vr);
   // 비상가방 체험
   if(world==='bag'){
@@ -3128,7 +3199,7 @@ function gameLoop(){
     updateM2(dt,t,vr); updateCelebrate(CEL.fire,dt,t); viewCam().getWorldDirection(_f);
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
     if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
-    if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(travelCap.textContent+'\n'+((M2.stage>=2&&M2.stage<=4)?passLine():''),null); }
+    if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(travelCap.textContent+'\n'+((M2.stage>=2&&M2.stage<=4)?passLine():''),XP.on?mmss(XP.left):null); }
     if(vr){ if(panel.parent!==fireScene) fireScene.add(panel); updateTeleport(); let best=null;
       for(const c of controllers){ castFromController(c); const res=pickRay(); const d=res?res.hit.distance:4; c.userData.line.scale.z=d; c.userData.dot.position.z=-d; c.userData.line.visible=panel.visible||!(M2.held&&(M2.held.parent===c||M2.noz?.parent===c||M2.bucket?.two===c)); if(res&&!best) best=res; }
       setHover(best); renderer.render(fireScene,camera); }
@@ -3199,7 +3270,7 @@ function gameLoop(){
   if(frame%3===0) drawMap(t,_f.x,_f.z);
   if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.hidden=true; }
   if(wristMsgT>0){ wristMsgT-=dt; if(wristMsgT<=0) wristDirty=true; }
-  if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(line,rescueOn?Math.ceil(rescueT):null); }
+  if(vr&&wristDirty&&frame%6===0){ wristDirty=false; drawWrist(line,rescueOn?Math.ceil(rescueT):XP.on?mmss(XP.left):null); }
 
   if(flashT>0){ flashT-=dt; viewCam().getWorldPosition(flashSphere.position); flashSphere.material.opacity=Math.max(0,flashT/flashMax)*0.4; flashSphere.visible=true; }
   else flashSphere.visible=false;

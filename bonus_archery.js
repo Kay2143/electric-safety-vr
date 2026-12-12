@@ -167,6 +167,8 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     body.arch-on > *:not(#stage):not(.arch-ui):not(script):not(style){display:none!important}
     body.arch-on #stage canvas{cursor:none}
     .arch-ui{position:fixed;font-family:${FONT};z-index:50;color:#1f2a44}
+    .arch-quit{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);right:max(16px,env(safe-area-inset-right,0px));border:0;border-radius:999px;padding:12px 22px;font:800 17px ${FONT};background:#d8342a;color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+    .arch-quit:focus-visible{outline:3px solid #2f8fe0;outline-offset:3px}
     .arch-top{top:calc(env(safe-area-inset-top,0px) + 12px);right:max(16px,env(safe-area-inset-right,0px));background:rgba(255,255,255,.88);border-radius:14px;padding:8px 14px;font:700 18px ${FONT};font-variant-numeric:tabular-nums}
     .arch-help{top:calc(env(safe-area-inset-top,0px) + 12px);left:max(16px,env(safe-area-inset-left,0px));background:rgba(255,255,255,.8);border-radius:12px;padding:8px 12px;font:500 14px ${FONT};max-width:calc(100% - 220px)}
     .arch-cross{width:30px;height:30px;margin:-15px 0 0 -15px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(30,40,70,.6);pointer-events:none;left:50%;top:50%}
@@ -184,6 +186,21 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     .arch-end button:focus-visible{outline:3px solid #2f8fe0;outline-offset:3px}`;
   document.head.appendChild(css);
   const mk=(cls,html='',tag='div')=>{ const d=document.createElement(tag); d.className='arch-ui '+cls; d.innerHTML=html; document.body.appendChild(d); return d; };
+  // 나가기: 화면에는 오른쪽 아래 빨간 버튼 · VR에서는 왼손에 붙은 빨간 표시 (B·Y 버튼 2초 꾹 누르면 차오르며 나가요)
+  const quitEl=mk('arch-quit','나가기','button'); quitEl.type='button'; quitEl.addEventListener('click',e=>{ e.stopPropagation(); exit(); });
+  const qc=cvs(256,112), qt=new THREE.CanvasTexture(qc); qt.colorSpace=THREE.SRGBColorSpace;
+  const quitTag=new THREE.Mesh(new THREE.PlaneGeometry(0.1,0.044),new THREE.MeshBasicMaterial({map:qt,transparent:true,depthTest:false,depthWrite:false,toneMapped:false})); quitTag.renderOrder=20; quitTag.visible=false; w.scene.add(quitTag);
+  let qLast=-1;
+  function drawQuit(p){ const k=Math.round(p*20); if(k===qLast) return; qLast=k; const x=qc.getContext('2d'); x.clearRect(0,0,256,112);
+    x.beginPath(); x.roundRect(4,4,248,104,30); x.fillStyle='#d8342a'; x.fill(); if(p>0){ x.save(); x.clip(); x.fillStyle='#ffc928'; x.fillRect(4,92,248*p,16); x.restore(); }
+    x.lineWidth=5; x.strokeStyle='#fff'; x.stroke(); x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle';
+    x.font=`800 40px ${FONT}`; x.fillText('나가기',128,44); x.font=`700 20px ${FONT}`; x.fillText(p>0?'계속 누르고 있어요…':'B·Y 버튼 2초 꾹',128,84); qt.needsUpdate=true; }
+  drawQuit(0);
+  const _qq=new THREE.Quaternion(), _qe=new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.0,0,0));
+  function placeQuit(){ quitTag.visible=false; if(!vrNow()) return; const ses=renderer.xr.getSession(), fr=renderer.xr.getFrame(), ref=renderer.xr.getReferenceSpace(); if(!ses||!fr||!ref) return;
+    for(const src of ses.inputSources){ if(src.handedness!=='left') continue; const pz=fr.getPose(src.gripSpace||src.targetRaySpace,ref); if(!pz) continue;
+      const P=pz.transform.position, O=pz.transform.orientation; _qq.set(O.x,O.y,O.z,O.w);
+      quitTag.position.set(P.x,P.y,P.z).add(V3(0,0.07,0.09).applyQuaternion(_qq)); quitTag.quaternion.copy(_qq).multiply(_qe); quitTag.visible=true; } }
   const topEl=mk('arch-top'), helpEl=mk('arch-help','마우스를 누르고 있으면 시위를 당겨요 · 놓으면 발사! (오래 당길수록 멀리 날아가요)'), cross=mk('arch-cross'), powEl=mk('arch-pow','<i></i>'), powBar=powEl.firstChild;
   const desktop=!vrNow(); for(const el of [helpEl,cross,powEl]) el.hidden=!desktop;
   let endEl=null;
@@ -230,7 +247,7 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
   const kd=e=>{ if(e.code==='Escape') return exit(); if(e.code==='Space'&&!e.repeat){ e.preventDefault(); startDesk(); } };
   const ku=e=>{ if(e.code==='Space') releaseDesk(); };
   const pm=e=>{ const r=renderer.domElement.getBoundingClientRect(); mouse.x=clamp((e.clientX-r.left)/r.width*2-1,-1,1); mouse.y=clamp(-((e.clientY-r.top)/r.height*2-1),-1,1); cross.style.left=e.clientX+'px'; cross.style.top=e.clientY+'px'; };
-  const pd=e=>{ if(e.target.closest&&e.target.closest('.arch-end')) return; pm(e); startDesk(); };
+  const pd=e=>{ if(e.target.closest&&(e.target.closest('.arch-end')||e.target.closest('.arch-quit'))) return; pm(e); startDesk(); };
   const pu=()=>releaseDesk();
   const cm=e=>e.preventDefault();
   addEventListener('keydown',kd); addEventListener('keyup',ku); addEventListener('pointermove',pm); addEventListener('pointerdown',pd); addEventListener('pointerup',pu); addEventListener('pointercancel',pu); addEventListener('contextmenu',cm);
@@ -291,7 +308,7 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
       endEl.addEventListener('click',e=>{ const a=e.target.closest('button')?.dataset.a; if(a==='exit') exit(); else if(a==='again') restart(); }); }
     else drawBoard(`${score}점`,rank+' · 검지 버튼: 돌아가기',true); }
   function cleanup(){ removeEventListener('keydown',kd); removeEventListener('keyup',ku); removeEventListener('pointermove',pm); removeEventListener('pointerdown',pd); removeEventListener('pointerup',pu); removeEventListener('pointercancel',pu); removeEventListener('contextmenu',cm); removeEventListener('resize',size);
-    for(const el of [topEl,helpEl,cross,powEl,endEl,css]) el?.remove(); document.body.classList.remove('arch-on');
+    for(const el of [topEl,helpEl,cross,powEl,endEl,css,quitEl]) el?.remove(); w.scene.remove(quitTag); qt.dispose(); quitTag.material.dispose(); quitTag.geometry.dispose(); document.body.classList.remove('arch-on');
     if(music) clearInterval(music); if(ac){ try{ ac.close(); }catch(e){} }
     for(const p of pops){ w.scene.remove(p.s); p.s.material.map.dispose(); p.s.material.dispose(); } pops.length=0;
     renderer.setAnimationLoop(null); renderer.toneMapping=saved.tm; renderer.toneMappingExposure=saved.te; renderer.shadowMap.enabled=saved.sh; renderer.setClearAlpha(saved.ca); }
@@ -305,7 +322,8 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     const dt=Math.min(clock.getDelta(),0.05), vr=vrNow(), t=now(); frame++;
     { let b=false; if(vr) for(const src of renderer.xr.getSession().inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;   // B·Y 2초: 나가기
       quitHold=b?(quitHold||performance.now()):0; if(b&&frame%12===0) for(const s of renderer.xr.getSession().inputSources) haptic(s,0.25,40);
-      if(quitHold&&performance.now()-quitHold>=2000) exit(); }
+      if(quitHold&&performance.now()-quitHold>=2000) exit();
+      drawQuit(quitHold?Math.min(1,(performance.now()-quitHold)/2000):0); placeQuit(); }
     if(exiting) return;
     if(vr&&!calib){ const fr=renderer.xr.getFrame(), ref=renderer.xr.getReferenceSpace(), vp=fr&&ref&&fr.getViewerPose(ref);
       if(vp){ const p=vp.transform.position, o=vp.transform.orientation; _q.set(o.x,o.y,o.z,o.w); const f=V3(0,0,-1).applyQuaternion(_q); w.arena.position.set(p.x,0,p.z); w.arena.rotation.y=Math.atan2(-f.x,-f.z); w.arena.updateMatrixWorld(true); calib=true; } }
