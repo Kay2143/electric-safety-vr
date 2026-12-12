@@ -9,9 +9,9 @@ const OUT = {
   bag:  { file: 'bag.html',  title: '비상가방 체험 VR' },
 };
 for (const [mode, o] of Object.entries(OUT)) {
-  if (!src.includes('<title>민준이네 집 전기안전 VR</title>') || !src.includes('<script type="module">')) throw new Error('index.html 형식이 바뀌었어요');
+  if (!src.includes('<title>라온이네 집 전기안전 VR</title>') || !src.includes('<script type="module">')) throw new Error('index.html 형식이 바뀌었어요');
   const html = src
-    .replace('<title>민준이네 집 전기안전 VR</title>', `<title>${o.title}</title>`)
+    .replace('<title>라온이네 집 전기안전 VR</title>', `<title>${o.title}</title>`)
     .replace('<script type="module">', `<script>window.VR_MODE='${mode}';</script>\n<script type="module">`);
   fs.writeFileSync(new URL('./' + o.file, import.meta.url), html);
   console.log('만듦:', o.file);
