@@ -1,12 +1,12 @@
-// 보너스 체험: 버블건·물총 대작전 (40초)
-// 오른손 비눗방울 총, 왼손 물총(쥐기 버튼으로 바꿔 들기). 꼬마 캐릭터를 맞혀 점수를 모은다.
-//   찌릿이(전기)  → 비눗방울로 가두면 100점. 물총을 쏘면 "전기에는 물 금지!" -50점
-//   불꽃이(불씨)  → 물총으로 끄면 100점. 비눗방울은 뜨거워서 터져 버린다
-//   먼지돌이      → 무엇이든 50점,  황금별 → 무엇이든 300점
+// 보너스 체험: 물총 대작전 (30초)
+// 양손 모두 같은 물총(헷갈리지 않게). 꼬마 캐릭터를 맞혀 점수를 모은다. 시작 전에 설명판을 보여 주고 검지 버튼(화면은 시작 단추)으로 시작
+//   불꽃이(불씨)  → 물로 끄면 100점
+//   먼지돌이      → 50점,  황금별 → 300점
+//   찌릿이(전기)  → 쏘면 안 된다! 물을 쏘면 "전기에는 물 금지!" -50점
 // 게임에서는 import('./bonus_shoot.js')로 불러 runShoot()을 부르고, bonus_shoot.html은 따로 시험하는 페이지다.
 import * as THREE from 'three';
 
-export const SHOOT_DUR=40;
+export const SHOOT_DUR=30;
 const INTRO=2.5, CS=1.5;   // CS: 캐릭터 크기 배율
 const QUEST=/OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a);
@@ -66,8 +66,8 @@ function build(renderer){
   const score=board(3.2,1.2,1024,384); score.m.position.set(0,3.5,-7); arena.add(score.m);
   const legend=board(2.2,1.6,768,560); legend.m.position.set(-4.4,2.4,-5.6); legend.m.rotation.y=0.55; arena.add(legend.m);
   { const x=legend.c.getContext('2d'); x.fillStyle='rgba(255,255,255,.92)'; x.beginPath(); x.roundRect(6,6,756,548,40); x.fill(); x.strokeStyle='#ff9ec7'; x.lineWidth=10; x.stroke();
-    x.fillStyle='#5b3a7a'; x.font=`400 58px ${DFONT}`; x.textAlign='center'; x.fillText('이렇게 맞혀요',384,86);
-    const rows=[['#ffd400','찌릿이','비눗방울 100점 · 물총 금지!'],['#ff7a1a','불꽃이','물총 100점'],['#a4a9b2','먼지돌이','아무거나 50점'],['#ffc928','황금별','아무거나 300점']];
+    x.fillStyle='#5b3a7a'; x.font=`400 58px ${DFONT}`; x.textAlign='center'; x.fillText('이렇게 해요',384,86);
+    const rows=[['#ff7a1a','불꽃이','물로 끄면 100점'],['#a4a9b2','먼지돌이','50점'],['#ffc928','황금별','300점'],['#ffd400','찌릿이','쏘면 안 돼요! −50점']];
     rows.forEach(([c,n,s],i)=>{ const y=170+i*100; x.fillStyle=c; x.beginPath(); x.arc(70,y-12,30,0,7); x.fill(); x.fillStyle='#fff'; x.beginPath(); x.arc(60,y-16,8,0,7); x.arc(82,y-16,8,0,7); x.fill(); x.fillStyle='#222'; x.beginPath(); x.arc(61,y-15,4,0,7); x.arc(83,y-15,4,0,7); x.fill();
       x.textAlign='left'; x.fillStyle='#3a2a4a'; x.font=`700 40px ${FONT}`; x.fillText(n,120,y); x.fillStyle='#7a5a8a'; x.font=`500 32px ${FONT}`; x.fillText(s,300,y); });
     legend.t.needsUpdate=true; }
@@ -124,7 +124,7 @@ function build(renderer){
   const bubbleMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{uT:{value:0}},
     vertexShader:'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
     fragmentShader:'uniform float uT; varying vec3 vN; varying vec3 vV; void main(){ float f=1.-abs(dot(vN,vV)); vec3 rb=.5+.5*cos(6.2831*(f*1.3+uT*.15+vec3(0.,.33,.67))); float a=.07+pow(f,2.2)*.75; gl_FragColor=vec4(mix(vec3(1.),rb,.55)*(.75+f*.6),a); }'});
-  const guns={bubble:makeBubbleGun(),water:makeWaterGun()}; scene.add(guns.bubble,guns.water);
+  const guns={water:makeWaterGun(),water2:makeWaterGun()}; scene.add(guns.water,guns.water2);   // 양손 모두 같은 물총
 
   // 비눗방울·물방울·조각 효과
   const BUB=[]; const bubGeo=new THREE.SphereGeometry(1,20,14);
@@ -136,7 +136,18 @@ function build(renderer){
   const PART=[]; for(let i=0;i<PART_N;i++) PART.push({on:false,p:V3(),v:V3(),t:0,life:1,s:1,g:0});
   const shells=[]; for(let i=0;i<12;i++){ const m=new THREE.Mesh(bubGeo,bubbleMat); m.visible=false; scene.add(m); shells.push(m); }
 
-  return {scene,camera,rig,arena,env,decoBalloons,score,makeCritter,guns,bubbleMat,BUB,drops,DROP,parts,PART,shells};
+  // 시작 전 설명판 (VR에서 체험자 앞에 뜬다)
+  const how=board(1.7,1.12,1024,676); how.m.position.set(0,1.45,-1.9); how.m.material.depthTest=false; how.m.renderOrder=30; arena.add(how.m);   // 설명판은 늘 맨 앞에
+  { const x=how.c.getContext('2d'); x.fillStyle='rgba(255,255,255,.96)'; x.beginPath(); x.roundRect(6,6,1012,664,48); x.fill(); x.strokeStyle='#3fa4ff'; x.lineWidth=12; x.stroke();
+    x.textAlign='center'; x.fillStyle='#ff6fa8'; x.font=`400 40px ${DFONT}`; x.fillText('보너스 게임 · 30초',512,70);
+    x.fillStyle='#5b3a7a'; x.font=`400 76px ${DFONT}`; x.fillText('물총 대작전',512,150);
+    x.textAlign='left'; x.fillStyle='#3a2a4a'; x.font=`700 38px ${FONT}`; x.fillText('양손 모두 물총이에요. 검지 버튼을 당기면 물이 나가요',64,222);
+    const rows=[['#ff7a1a','불꽃이(불씨)','물로 끄면 +100점','#e8322e'],['#a4a9b2','먼지돌이','+50점','#e8322e'],['#ffc928','황금별','+300점','#e8322e'],['#ffd400','찌릿이(전기)','쏘면 안 돼요! −50점','#3f7bff']];
+    rows.forEach(([c,n,t,tc],i)=>{ const y=300+i*76; x.fillStyle=c; x.beginPath(); x.arc(96,y-12,30,0,7); x.fill(); x.fillStyle='#fff'; x.beginPath(); x.arc(86,y-16,8,0,7); x.arc(108,y-16,8,0,7); x.fill(); x.fillStyle='#222'; x.beginPath(); x.arc(87,y-15,4,0,7); x.arc(109,y-15,4,0,7); x.fill();
+      x.fillStyle='#3a2a4a'; x.font=`700 40px ${FONT}`; x.fillText(n,150,y); x.fillStyle=tc; x.font=`800 40px ${FONT}`; x.fillText(t,470,y); });
+    x.textAlign='center'; x.fillStyle='#fff'; x.beginPath(); x.roundRect(232,586,560,66,33); x.fillStyle='#3fa4ff'; x.fill(); x.fillStyle='#fff'; x.font=`800 38px ${FONT}`; x.fillText('검지 버튼을 당기면 시작!',512,632);
+    how.t.needsUpdate=true; }
+  return {scene,camera,rig,arena,env,decoBalloons,score,how,makeCritter,guns,bubbleMat,BUB,drops,DROP,parts,PART,shells};
 }
 
 /* ---------- 실행 ---------- */
@@ -171,6 +182,8 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
     .shoot-end .row{display:flex;flex-wrap:wrap;gap:10px}
     .shoot-end button{font:700 17px ${FONT};border:0;border-radius:999px;padding:13px 22px;cursor:pointer;background:#ff8fc0;color:#fff}
     .shoot-end button.g{background:#efe6f7;color:#5b3a7a}
+    .shoot-end .how{display:grid;gap:6px;margin:0;padding:0;list-style:none;color:#3a2a4a;line-height:1.5}
+    .shoot-end .how b{color:#e8322e}
     .shoot-end button:focus-visible,.shoot-tools button:focus-visible{outline:3px solid #a77bff;outline-offset:3px}`;
   document.head.appendChild(css);
   const mk=(cls,html='',tag='div')=>{ const d=document.createElement(tag); d.className='shoot-ui '+cls; d.innerHTML=html; document.body.appendChild(d); return d; };
@@ -189,9 +202,9 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
     for(const src of ses.inputSources){ if(src.handedness!=='left') continue; const pz=fr.getPose(src.gripSpace||src.targetRaySpace,ref); if(!pz) continue;
       const P=pz.transform.position, O=pz.transform.orientation; _qq.set(O.x,O.y,O.z,O.w);
       quitTag.position.set(P.x,P.y,P.z).add(V3(0,0.07,0.09).applyQuaternion(_qq)); quitTag.quaternion.copy(_qq).multiply(_qe); quitTag.visible=true; } }
-  const topEl=mk('shoot-top'), helpEl=mk('shoot-help','왼쪽 클릭: 비눗방울 · 오른쪽 클릭: 물총 (누르고 있으면 계속 쏴요)'), cross=mk('shoot-cross');
+  const topEl=mk('shoot-top'), helpEl=mk('shoot-help','마우스를 누르고 있으면 양손 물총을 쏴요 · 불꽃이는 끄고, 찌릿이(전기)는 쏘지 마요!'), cross=mk('shoot-cross');
   const toolsEl=mk('shoot-tools','<button type="button" data-t="bubble" class="on">비눗방울</button><button type="button" data-t="water">물총</button>');
-  const desktop=!vrNow(); for(const el of [helpEl,cross,toolsEl]) el.hidden=!desktop;
+  const desktop=!vrNow(); for(const el of [helpEl,cross]) el.hidden=!desktop; toolsEl.hidden=true;   // 총이 한 종류라 고르기 단추는 숨김
   let endEl=null;
 
   // 소리
@@ -219,17 +232,17 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
     x.font=`700 52px ${FONT}`; x.fillStyle='#ff6fa8'; x.fillText(sub,512,big?310:290); w.score.t.needsUpdate=true; }
   // 점수 글자 (맞힌 자리에서 떠오름)
   const pops=[];
-  function popText(p,str,color){ const c=cvs(256,128), x=c.getContext('2d'); x.font=`400 84px ${DFONT}`; x.textAlign='center'; x.textBaseline='middle'; x.lineWidth=12; x.strokeStyle='#fff'; x.strokeText(str,128,64); x.fillStyle=color; x.fillText(str,128,64);
-    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,toneMapped:false})); s.renderOrder=10; s.position.copy(p); s.scale.set(0.6,0.3,1); w.scene.add(s); pops.push({s,t:0}); }
+  function popText(p,str,color){ const m=cvs(8,8).getContext('2d'); m.font=`400 84px ${DFONT}`; const cw=Math.max(256,Math.ceil(m.measureText(str).width)+40), c=cvs(cw,128), x=c.getContext('2d'); x.font=`400 84px ${DFONT}`; x.textAlign='center'; x.textBaseline='middle'; x.lineWidth=12; x.strokeStyle='#fff'; x.strokeText(str,cw/2,64); x.fillStyle=color; x.fillText(str,cw/2,64);
+    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,toneMapped:false})); s.renderOrder=10; s.position.copy(p); s.scale.set(0.3*cw/128,0.3,1); w.scene.add(s); pops.push({s,t:0}); }   // 글자 길이에 맞춰 넓게
   function burst(p,color,n=18,spd=2.2,grav=-3,life=0.7,size=1){ const c=new THREE.Color(color); for(let k=0;k<n;k++){ const q=w.PART.find(a=>!a.on); if(!q) return; q.on=true; q.p.copy(p); q.v.set(rnd(-1,1),rnd(-0.6,1.2),rnd(-1,1)).normalize().multiplyScalar(spd*rnd(0.4,1)); q.t=0; q.life=life*rnd(0.7,1.2); q.g=grav; q.s=size*rnd(0.6,1.4); w.parts.setColorAt(w.PART.indexOf(q),c); } w.parts.instanceColor.needsUpdate=true; }
 
   // 입력
-  const hands={ right:{gun:'bubble',fire:false,gripPrev:false,src:null,rayO:V3(),rayD:V3(0,0,-1)}, left:{gun:'water',fire:false,gripPrev:false,src:null,rayO:V3(),rayD:V3(0,0,-1)} };
+  const hands={ right:{gun:'water',fire:false,gripPrev:false,src:null,rayO:V3(),rayD:V3(0,0,-1)}, left:{gun:'water2',fire:false,gripPrev:false,src:null,rayO:V3(),rayD:V3(0,0,-1)} };
   let mouse={x:0,y:0,btn:-1}, tool='bubble', touchFire=false;
-  const kd=e=>{ if(e.code==='Escape') return exit(); if(e.code==='Digit1') setTool('bubble'); else if(e.code==='Digit2') setTool('water'); };
+  const kd=e=>{ if(e.code==='Escape') return exit(); if(state==='howto'&&(e.code==='Enter'||e.code==='Space')){ e.preventDefault(); beginGame(); return; } if(e.code==='Digit1') setTool('bubble'); else if(e.code==='Digit2') setTool('water'); };
   const setTool=t=>{ tool=t; toolsEl.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); };
   const pm=e=>{ const r=renderer.domElement.getBoundingClientRect(); mouse.x=(e.clientX-r.left)/r.width*2-1; mouse.y=-((e.clientY-r.top)/r.height*2-1); cross.style.left=e.clientX+'px'; cross.style.top=e.clientY+'px'; };
-  const pd=e=>{ if(e.target.closest&&(e.target.closest('.shoot-tools')||e.target.closest('.shoot-end')||e.target.closest('.shoot-quit'))) return; pm(e); if(e.pointerType==='mouse') mouse.btn=e.button; else { mouse.btn=tool==='water'?2:0; touchFire=true; } };
+  const pd=e=>{ if(state==='howto') return; if(e.target.closest&&(e.target.closest('.shoot-tools')||e.target.closest('.shoot-end')||e.target.closest('.shoot-quit'))) return; pm(e); if(e.pointerType==='mouse') mouse.btn=e.button; else { mouse.btn=tool==='water'?2:0; touchFire=true; } };
   const pu=()=>{ mouse.btn=-1; touchFire=false; };
   const cm=e=>e.preventDefault();
   addEventListener('keydown',kd); addEventListener('pointermove',pm); addEventListener('pointerdown',pd); addEventListener('pointerup',pu); addEventListener('pointercancel',pu); addEventListener('contextmenu',cm);
@@ -237,7 +250,7 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
   function haptic(src,p,ms){ try{ src?.gamepad?.hapticActuators?.[0]?.pulse?.(p,ms); }catch(e){} }
 
   // 상태
-  let state='intro', T0=performance.now()/1000, score=0, combo=0, hitsOk=0, oops=0, spawnT=0, capI=0, calib=!vrNow(), exiting=false, endT=0, trigPrev=false, lastCount=4;
+  let state='howto', howT=performance.now(), T0=performance.now()/1000, score=0, combo=0, hitsOk=0, oops=0, spawnT=0, capI=0, calib=!vrNow(), exiting=false, endT=0, trigPrev=false, lastCount=4;
   const now=()=>performance.now()/1000-T0;
   const crit=[]; const camPos=V3(), tmp=V3(), tmp2=V3(), m4=new THREE.Matrix4(), dummy=new THREE.Object3D();
   // 지난 판 정리
@@ -246,7 +259,7 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
   const local=(x,y,z)=>w.arena.localToWorld(V3(x,y,z));
   function spawn(kind,ang=null,dist=null){ const g=w.makeCritter(kind); const a=ang??rnd(-1.05,1.05)*(vrNow()?1:0.78), d=dist??rnd(5.5,8);
     const start=local(Math.sin(a)*(d+3),rnd(0.6,3.2),-Math.cos(a)*(d+3)); g.position.copy(start); g.scale.setScalar(0.01); w.scene.add(g);
-    const c={g,kind,r:KIND[kind].r,state:'fly',vel:V3(),tgt:V3(),tt:0,life:kind==='gold'?6:rnd(7,10),age:0,hp:kind==='flame'?5:kind==='dust'?4:1,zapT:0,ph:rnd(0,6),shell:null,blink:rnd(1,4)};
+    const c={g,kind,r:KIND[kind].r,state:'fly',vel:V3(),tgt:V3(),tt:0,life:kind==='gold'?6:kind==='spark'?rnd(4,6):rnd(7,10),age:0,hp:kind==='flame'?5:kind==='dust'?4:1,zapT:0,ph:rnd(0,6),shell:null,blink:rnd(1,4)};
     pickTarget(c); crit.push(c); return c; }
   function pickTarget(c){ const a=rnd(-1.05,1.05)*(vrNow()?1:0.75), d=rnd(3.2,7.5); c.tgt.copy(local(Math.sin(a)*d,rnd(0.7,2.8),-Math.cos(a)*d)); c.tt=rnd(1.2,2.6); }
   function addScore(n,p,color){ score=Math.max(0,score+n); popText(p,(n>0?'+':'')+n,color); }
@@ -270,26 +283,35 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
   function give(c,base){ combo++; hitsOk++; const bonus=combo>=3?Math.min(combo-2,5)*10:0; addScore(base+bonus,c.g.position.clone().add(tmp.set(0,0.5,0)),c.kind==='gold'?'#e0a100':'#ff4f9a'); if(combo>=3) popText(c.g.position.clone().add(tmp.set(0,0.85,0)),`${combo}연속!`,'#a77bff'); haptic(hands.right.src,0.4,60); haptic(hands.left.src,0.4,60); }
 
   function finish(){ state='end'; endT=now(); if(waterLoop) waterLoop.gain.setTargetAtTime(0,ac.currentTime,0.05);
-    const rank=score>=2500?'버블 마스터!':score>=1500?'물총 명사수!':score>=700?'꼬마 소방관!':'다음엔 더 잘할 수 있어요!';
+    const rank=score>=1900?'물총 마스터!':score>=1100?'물총 명사수!':score>=500?'꼬마 소방관!':'다음엔 더 잘할 수 있어요!';
     drawBoard(`${score}점`,rank,true); SFX.gold();
     for(const c of crit) if(c.state==='fly'){ c.state='escape'; }
     if(!vrNow()){ cross.hidden=true; toolsEl.hidden=true; helpEl.hidden=true;
-      endEl=mk('shoot-end',`<div class="card"><div class="k">버블건 대작전 끝</div><h2>${score}점</h2><p>${rank}<br>맞힌 캐릭터 ${hitsOk}마리 · 전기에 물 뿌린 횟수 ${oops}번</p><div class="row">${again?'<button type="button" class="g" data-a="again">다시 하기</button>':''}<button type="button" data-a="exit">${again?'처음으로':'돌아가기'}</button></div></div>`);
+      endEl=mk('shoot-end',`<div class="card"><div class="k">물총 대작전 끝</div><h2>${score}점</h2><p>${rank}<br>맞힌 캐릭터 ${hitsOk}마리 · 찌릿이에게 물 뿌린 횟수 ${oops}번</p><div class="row">${again?'<button type="button" class="g" data-a="again">다시 하기</button>':''}<button type="button" data-a="exit">${again?'처음으로':'돌아가기'}</button></div></div>`);
       endEl.addEventListener('click',e=>{ const a=e.target.closest('button')?.dataset.a; if(a==='exit') exit(); else if(a==='again') restart(); }); }
     else drawBoard(`${score}점`,rank+' · 트리거: 돌아가기',true); }
   function cleanup(){ removeEventListener('keydown',kd); removeEventListener('pointermove',pm); removeEventListener('pointerdown',pd); removeEventListener('pointerup',pu); removeEventListener('pointercancel',pu); removeEventListener('contextmenu',cm); removeEventListener('resize',size);
-    for(const el of [topEl,helpEl,cross,toolsEl,endEl,css,quitEl]) el?.remove(); w.scene.remove(quitTag); qt.dispose(); quitTag.material.dispose(); quitTag.geometry.dispose(); document.body.classList.remove('shoot-on');
+    for(const el of [topEl,helpEl,cross,toolsEl,endEl,css,quitEl,howEl]) el?.remove(); w.scene.remove(quitTag); qt.dispose(); quitTag.material.dispose(); quitTag.geometry.dispose(); document.body.classList.remove('shoot-on');
     if(music) clearInterval(music); if(ac){ try{ ac.close(); }catch(e){} }
     for(const c of crit) if(c.state!=='gone') finishCritter(c); for(const p of pops){ w.scene.remove(p.s); p.s.material.map.dispose(); p.s.material.dispose(); }
     renderer.setAnimationLoop(null); renderer.toneMapping=saved.tm; renderer.toneMappingExposure=saved.te; renderer.shadowMap.enabled=saved.sh; renderer.setClearAlpha(saved.ca); }
   function exit(){ if(exiting) return; exiting=true; const res={score,hits:hitsOk,oops}; cleanup(); onExit&&onExit(res); }
   function restart(){ cleanup(); runShoot({renderer,onExit,again,ar}); }
 
-  drawBoard('준비!','찌릿이는 비눗방울, 불꽃이는 물총!');
+  drawBoard('준비!','불꽃이는 끄고, 찌릿이는 쏘지 마요!');
+  // 시작 전 설명창: 화면은 카드와 시작 단추, VR은 앞에 뜬 설명판(검지 버튼으로 시작)
+  let howEl=null;
+  if(!vrNow()){ cross.hidden=true; helpEl.hidden=true;
+    howEl=mk('shoot-end',`<div class="card"><div class="k">보너스 게임 · 30초</div><h2>물총 대작전</h2><p>양손 모두 물총이에요. 마우스를 누르고 있으면 물이 나가요.</p><ul class="how"><li>불꽃이(불씨)를 끄면 <b>+100점</b></li><li>먼지돌이 <b>+50점</b> · 황금별 <b>+300점</b></li><li>찌릿이(전기)에는 물을 쏘면 안 돼요! <b>−50점</b></li></ul><div class="row"><button type="button" data-a="go">시작!</button></div></div>`);
+    howEl.addEventListener('click',e=>{ if(e.target.closest('button')?.dataset.a==='go') beginGame(); }); setTimeout(()=>howEl?.querySelector('button')?.focus(),50); }
+  function beginGame(){ if(state!=='howto') return; state='intro'; T0=performance.now()/1000; lastCount=4; howEl?.remove(); howEl=null; w.how.m.visible=false;
+    if(!vrNow()){ cross.hidden=false; helpEl.hidden=false; } SFX.tick(); }
   const ray=new THREE.Raycaster(), _q=new THREE.Quaternion();
   const clock=new THREE.Clock(); let frame=0, autoFire=null;
   let quitHold=0;   // B·Y 버튼을 2초 누르고 있으면 나가기
   renderer.setAnimationLoop(()=>{
+    if(state==='howto') T0=performance.now()/1000;   // 설명을 읽는 동안은 시간이 가지 않는다
+    w.how.m.visible=state==='howto'&&vrNow();
     const dt=Math.min(clock.getDelta(),0.05), vr=vrNow(), t=now(); frame++;
     { let b=false; if(vr) for(const src of renderer.xr.getSession().inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;
       quitHold=b?(quitHold||performance.now()):0; if(b&&frame%12===0) for(const s of renderer.xr.getSession().inputSources) haptic(s,0.25,40);
@@ -303,23 +325,24 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
     // 손 · 총
     if(vr){ const ses=renderer.xr.getSession(), fr=renderer.xr.getFrame(), ref=renderer.xr.getReferenceSpace(); let any=false;
       for(const src of ses.inputSources){ const h=hands[src.handedness]; if(!h||!src.gamepad||!fr) continue; h.src=src; any=true;
-        const gp=src.gamepad, grip=!!gp.buttons[1]?.pressed; if(grip&&!h.gripPrev){ const o=hands.right.gun; hands.right.gun=hands.left.gun; hands.left.gun=o; haptic(src,0.3,40); SFX.tick(); } h.gripPrev=grip;   // 쥐기 버튼: 두 총을 바꿔 든다
+        const gp=src.gamepad;   // 양손 모두 물총이라 바꿔 들기는 없다
         h.fire=!!gp.buttons[0]?.pressed;
         const gpz=fr.getPose(src.gripSpace||src.targetRaySpace,ref), rp=fr.getPose(src.targetRaySpace,ref); const gun=w.guns[h.gun];
         if(gpz){ const P=gpz.transform.position, O=gpz.transform.orientation; gun.position.set(P.x,P.y,P.z); gun.quaternion.set(O.x,O.y,O.z,O.w); gun.visible=true; }
         if(rp){ const P=rp.transform.position, O=rp.transform.orientation; h.rayO.set(P.x,P.y,P.z); h.rayD.set(0,0,-1).applyQuaternion(_q.set(O.x,O.y,O.z,O.w)); } }
-      if(!any){ w.guns.bubble.visible=w.guns.water.visible=false; }
-      if(state==='end'){ const trig=hands.right.fire||hands.left.fire; if(t-endT>1.5&&trig&&!trigPrev) exit(); trigPrev=trig; } }
+      if(!any){ w.guns.water.visible=w.guns.water2.visible=false; }
+      if(state==='end'){ const trig=hands.right.fire||hands.left.fire; if(t-endT>1.5&&trig&&!trigPrev) exit(); trigPrev=trig; }
+      if(state==='howto'){ const trig=hands.right.fire||hands.left.fire; if(performance.now()-howT>1000&&trig&&!trigPrev) beginGame(); trigPrev=trig; } }
     else { // 화면: 마우스로 겨누고 둘러보기
       w.camera.rotation.set(mouse.y*0.18,-mouse.x*0.42,0,'YXZ'); w.camera.updateMatrixWorld();
       ray.setFromCamera({x:mouse.x,y:mouse.y},w.camera); const aim=ray.ray.at(8,V3());
-      for(const [k,side] of [['bubble',1],['water',-1]]){ const gun=w.guns[k]; gun.visible=true; gun.position.copy(V3(side*0.2,-0.2,-0.5).applyMatrix4(w.camera.matrixWorld)); gun.lookAt(aim); gun.rotateY(Math.PI); }
-      const fireB=mouse.btn===0, fireW=mouse.btn===2;
-      hands.right.gun='bubble'; hands.left.gun='water'; hands.right.fire=fireB; hands.left.fire=fireW;
+      for(const [k,side] of [['water',1],['water2',-1]]){ const gun=w.guns[k]; gun.visible=true; gun.position.copy(V3(side*0.2,-0.2,-0.5).applyMatrix4(w.camera.matrixWorld)); gun.lookAt(aim); gun.rotateY(Math.PI); }
+      const fireAll=mouse.btn>=0&&state!=='howto';   // 아무 버튼이나 누르면 양손 물총이 함께 나간다
+      hands.right.gun='water'; hands.left.gun='water2'; hands.right.fire=fireAll; hands.left.fire=fireAll;
       for(const h of [hands.right,hands.left]){ const gun=w.guns[h.gun]; h.rayO.copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld); h.rayD.copy(aim).sub(h.rayO).normalize(); } }
     // 쏘기
     let watering=false;
-    if(state!=='end') for(const h of [hands.right,hands.left]){ if(!h.fire) continue; const gun=w.guns[h.gun]; gun.updateMatrixWorld(); const o=V3().copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
+    if(state==='intro'||state==='play') for(const h of [hands.right,hands.left]){ if(!h.fire) continue; const gun=w.guns[h.gun]; gun.updateMatrixWorld(); const o=V3().copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
       if(h.gun==='bubble'){ h.cool=(h.cool||0)-dt; if(h.cool<=0){ h.cool=0.15; shootBubble(o,h.rayD); if(frame%2===0) haptic(h.src,0.15,20); } }
       else { watering=true; h.acc=(h.acc||0)+dt*40; while(h.acc>=1){ h.acc--; shootDrop(o,h.rayD); } if(frame%6===0) haptic(h.src,0.1,30); } }
     if(waterLoop) waterLoop.gain.setTargetAtTime(watering?0.08:0,ac.currentTime,0.04);
@@ -343,13 +366,13 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
     w.parts.instanceMatrix.needsUpdate=true;
     // 캐릭터
     const playT=t-INTRO;
-    if(state==='intro'){ const n=Math.ceil(INTRO-t); if(n!==lastCount&&n>0){ lastCount=n; drawBoard(String(n),'찌릿이는 비눗방울, 불꽃이는 물총!',true); SFX.tick(); }
+    if(state==='intro'){ const n=Math.ceil(INTRO-t); if(n!==lastCount&&n>0){ lastCount=n; drawBoard(String(n),'불꽃이는 끄고, 찌릿이는 쏘지 마요!',true); SFX.tick(); }
       if(t>0.4&&crit.length===0){ spawn('spark',-0.35,5); spawn('flame',0.35,5); }
       if(t>=INTRO){ state='play'; SFX.go(); } }
     if(state==='play'){
       const k=clamp(playT/SHOOT_DUR,0,1), interval=lerp(1.5,0.6,k), maxAlive=Math.round(lerp(5,10,k)), alive=crit.filter(c=>c.state==='fly').length;
       spawnT-=dt; if(spawnT<=0&&alive<maxAlive){ spawnT=interval*rnd(0.7,1.3); const r=Math.random(), hasGold=crit.some(c=>c.kind==='gold'&&c.state==='fly');
-        spawn(playT>8&&!hasGold&&r<0.09?'gold':r<0.45?'spark':r<0.82?'flame':'dust'); }
+        spawn(playT>6&&!hasGold&&r<0.09?'gold':r<0.35?'spark':r<0.82?'flame':'dust'); }
       if(frame%3===0) drawBoard(`${score}점`,`남은 시간 ${Math.max(0,Math.ceil(SHOOT_DUR-playT))}초`);
       if(playT>=SHOOT_DUR) finish(); }
     for(const c of crit){ if(c.state==='gone') continue; const g=c.g, u=g.userData; c.age+=dt;
@@ -377,11 +400,11 @@ export async function runShoot({renderer,onExit,again=false,ar=false}){
     for(const p of pops){ p.t+=dt; p.s.position.y+=dt*0.6; p.s.material.opacity=1-Math.max(0,p.t-0.6)/0.6; }
     for(let i=pops.length-1;i>=0;i--) if(pops[i].t>1.2){ const p=pops[i]; w.scene.remove(p.s); p.s.material.map.dispose(); p.s.material.dispose(); pops.splice(i,1); }
     for(const b of w.decoBalloons) b.position.y=b.userData.base+Math.sin(t*0.8+b.userData.ph)*0.3;
-    topEl.textContent=`점수 ${score} · ${state==='intro'?'곧 시작':state==='play'?`남은 ${Math.max(0,Math.ceil(SHOOT_DUR-playT))}초`:'끝!'}`;
+    topEl.textContent=`점수 ${score} · ${state==='howto'?'설명을 읽어요':state==='intro'?'곧 시작':state==='play'?`남은 ${Math.max(0,Math.ceil(SHOOT_DUR-playT))}초`:'끝!'}`;
     renderer.render(w.scene,w.camera);
   });
   // 점검용
-  window.__shoot={ get t(){ return now(); }, get state(){ return state; }, get score(){ return {score,hits:hitsOk,oops,alive:crit.filter(c=>c.state==='fly').length}; },
+  window.__shoot={ begin:()=>beginGame(), get t(){ return now(); }, get state(){ return state; }, get score(){ return {score,hits:hitsOk,oops,alive:crit.filter(c=>c.state==='fly').length}; },
     seek:s=>{ T0=performance.now()/1000-s; }, aim:(x,y,btn)=>{ mouse.x=x; mouse.y=y; mouse.btn=btn; },
     nearest:()=>{ let b=null,bd=1e9; for(const c of crit){ if(c.state!=='fly') continue; const p=c.g.position.clone().project(w.camera); if(p.z>1||Math.abs(p.x)>1||Math.abs(p.y)>1) continue; const d=Math.hypot(p.x,p.y); if(d<bd){ bd=d; b={kind:c.kind,x:p.x,y:p.y}; } } return b; }, exit };
 }

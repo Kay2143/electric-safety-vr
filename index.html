@@ -1312,9 +1312,9 @@ function layout(ctx,draw){
   } else if(ui.mode==='bonuspick'){
     text(world==='bag'?'보너스':'만점 보너스',30,'400','#ffc928',40,DFONT); gap(6);
     text('어떤 게임을 할까요?',52,'400','#f1f5f7',64,DFONT); gap(14);
-    text('게임은 40초예요. 끝나면 결과 화면으로 돌아와요.',30,'500','#c9d6df',44); gap(6); text('게임 중에 그만하려면 B나 Y 버튼을 2초 동안 꾹 눌러요.',28,'700','#ffc928',42); gap(18);
+    text('게임은 30초예요(양궁은 화살 10발). 끝나면 결과 화면으로 돌아와요.',30,'500','#c9d6df',44); gap(6); text('게임 중에 그만하려면 B나 Y 버튼을 2초 동안 꾹 눌러요.',28,'700','#ffc928',42); gap(18);
     option('양궁 · 활시위를 당겨 과녁을 맞혀요','A','bonus_archery'); gap(14);
-    option('버블건 · 비눗방울과 물총으로 꼬마들을 맞혀요','B','bonus_shoot'); gap(14);
+    option('물총 대작전 · 불꽃이는 끄고, 찌릿이(전기)는 쏘지 마요','B','bonus_shoot'); gap(14);
     option(MODE==='all'?'나가기 · 게임 없이 처음으로 돌아가요':'나가기 · 게임 없이 체험 고르는 처음 화면으로 가요','C','bonus_exit'); gap(14);
     if(renderer.xr.isPresenting){ text('레이저로 가리키고 검지 버튼(트리거)을 당겨 골라요.',26,'500','#9fb3c1',38); gap(8); }
   } else if(ui.mode==='timeup'){
@@ -1919,7 +1919,21 @@ let needPlace=false;
 const _pv=new THREE.Vector3(), _hv2=new THREE.Vector3();
 function vrPanelCheck(){ if(vrFrames<4) return;
   if(needPlace){ needPlace=false; if(panel.visible) placePanel(); return; }
-  if(panel.visible&&frame%15===0){ camera.getWorldPosition(_hv2); panel.getWorldPosition(_pv); if(_hv2.distanceTo(_pv)>3) placePanel(); } }
+  if(panel.visible&&frame%15===0){ camera.getWorldPosition(_hv2); panel.getWorldPosition(_pv); if(_hv2.distanceTo(_pv)>3) placePanel(); }
+  vrPanelFollow(); }
+// VR: 안내판(선택창)이 늘 화면 가운데에 오게. 고개를 20도 넘게 돌리면 부드럽게 따라와 다시 가운데에 선다(살짝 둘러보는 정도는 그대로)
+let pfOn=false, pfT=0; const _pd=new THREE.Vector3(), _pt=new THREE.Vector3(), _pa=new THREE.Vector3();
+function vrPanelFollow(){ const nowT=performance.now(), dt=Math.min(0.05,(nowT-(pfT||nowT))/1000); pfT=nowT;
+  if(!panel.visible){ pfOn=false; return; }
+  const cam=viewCam(); cam.getWorldPosition(_hv2); cam.getWorldDirection(_pd); _pd.y=0; if(_pd.lengthSq()<1e-4) return; _pd.normalize();
+  _pt.copy(_hv2).addScaledVector(_pd,1.3); _pt.y=_hv2.y-0.12;
+  panel.getWorldPosition(_pv); _pa.subVectors(_pv,_hv2); _pa.y=0; const ang=_pa.lengthSq()>1e-4?_pa.angleTo(_pd):Math.PI;
+  if(!pfOn&&(ang>0.35||Math.abs(_pv.y-_pt.y)>0.3)) pfOn=true;
+  if(!pfOn) return;
+  const k=1-Math.exp(-dt*5); panel.position.lerp(_pt,k);
+  _pa.subVectors(panel.position,_hv2); const hy=_pa.y; _pa.y=0; if(_pa.lengthSq()>1e-4){ _pa.setLength(1.3); panel.position.set(_hv2.x+_pa.x,_hv2.y+hy,_hv2.z+_pa.z); }   // 머리에서 1.3m 거리는 그대로
+  panel.lookAt(_hv2.x,panel.position.y,_hv2.z); panel.updateMatrixWorld(true);
+  if(ang<0.04&&Math.abs(panel.position.y-_pt.y)<0.03) pfOn=false; }
 (async()=>{ try{ if(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')) vrBtn.hidden=false; }catch(e){} })();
 vrBtn.addEventListener('click',async()=>{
   startAudio();
@@ -1931,6 +1945,7 @@ vrBtn.addEventListener('click',async()=>{
     vrPerf(true);
     await renderer.xr.setSession(s);
     vrBtn.textContent='VR 나가기'; needPlace=true; attachHands(); wristDirty=true; if(world==='fire') m2Drop(); if(panel.visible&&tutFor(ui.mode)) showPanel(ui.mode,ui.hz);   // 들고 있던 것은 VR 손으로 다시 잡게
+    if(world==='arrive'&&GG.obj&&GG.obj.visible&&GG.state==='idle') setTimeout(()=>{ if(renderer.xr.isPresenting&&world==='arrive'&&GG.state==='idle'){ if(actx.state!=='running') actx.resume(); ggHello(); } },1200);
     s.addEventListener('end',()=>{ vrBtn.textContent='VR로 들어가기'; if(world==='fire') m2Drop(); yaw=rig.rotation.y; rig.position.y=0; seated=false; camera.position.set(0,EYE,0); detachHands(); vrPerf(false); if(panel.visible) placePanel(); });
   }catch(err){ toast('VR을 시작하지 못했어요. 헤드셋 브라우저에서 이 페이지를 열어 주세요.'); }
 });
@@ -2277,23 +2292,29 @@ function buildGgong(){ if(GG.obj) return; const g=new THREE.Group(); const S=1.1
   const bc=cvs(640,320); GG.btex=new THREE.CanvasTexture(bc); GG.btex.colorSpace=THREE.SRGBColorSpace;
   GG.bubble=new THREE.Sprite(new THREE.SpriteMaterial({map:GG.btex,transparent:true,depthWrite:false,toneMapped:false})); GG.bubble.scale.set(1.05,0.52,1); GG.bubble.position.set(-0.25,2.05,0); GG.bubble.renderOrder=6; g.add(GG.bubble);
   GG.obj=g; worlds.arrive.add(g); }
-function ggReset(){ buildGgong(); GG.state='idle'; GG.t=0; GG.done=false; GG.obj.visible=true; GG.obj.position.copy(GG.home); GG.obj.scale.setScalar(1.15); GG.obj.rotation.set(0,-0.5,0);
+function ggReset(){ buildGgong(); GG.state='idle'; GG.t=0; GG.done=false; GG.obj.visible=true; GG.obj.position.copy(GG.home); GG.obj.scale.setScalar(1.15); GG.obj.rotation.set(0,-0.5,0); ggHello(); }
+// 꽁드리 첫 인사 (처음 화면). VR로 들어가면 소리가 그때 켜져서 화면이 바뀌는 동안 묻히므로, VR 안에서 한 번 더 인사한다
+function ggHello(){
   ggSay(PICK?'반가워~ 난 원주 꽁드리야! 오늘은 뭐부터 해 볼래?':MODE==='fire'?'반가워~ 난 원주 꽁드리야! 오늘은 나랑 불 끄는 연습 해 보자!':MODE==='bag'?'반가워~ 난 원주 꽁드리야! 오늘은 나랑 비상가방 싸러 가 보자!':'반가워~ 난 원주 꽁드리야! 오늘은 나랑 전기 위험 찾으러 가 보자!',PICK?'hello_pick':MODE==='fire'?'hello_fire':MODE==='bag'?'hello_bag':'hello_elec'); }
 // 체험을 고른 뒤: "자 그럼 우리 함께 떠나볼까?" → 꽁드리가 황금 문으로 깡총깡총, 체험자도 따라가고 → 문으로 쏙
-function ggLead(){ if(GG.state==='lead'||fader.on) return; buildGgong(); hidePanel(); GG.state='lead'; GG.t=0; GG.done=false; GG.rz0=rig.position.z; GG.rx0=rig.position.x;
+function ggLead(){ if(GG.state==='lead'||fader.on) return; buildGgong(); hidePanel(); GG.state='lead'; GG.t=0; GG.done=false; GG.from=GG.obj.position.clone(); GG.rz0=rig.position.z; GG.rx0=rig.position.x;
   ggSay('자 그럼 우리 함께 떠나볼까?','go'); }
-const _gv=new THREE.Vector3(), _gp=new THREE.Vector3(0,0,-3.7);
+const _gq=new THREE.Vector3(), _gv=new THREE.Vector3(), _gp=new THREE.Vector3(0,0,-3.7);
 const ease=k=>k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
 function updateGgong(dt,t,vr){ if(!GG.obj||!GG.obj.visible) return; const o=GG.obj;
   camera.getWorldPosition(_gv); worlds.arrive.worldToLocal(_gv);
   const faceTo=(x,z,k)=>{ let a=Math.atan2(x-o.position.x,z-o.position.z)-o.rotation.y; a=Math.atan2(Math.sin(a),Math.cos(a)); o.rotation.y+=a*Math.min(1,dt*k); };
   GG.flap=Math.max(0,GG.flap-dt);
-  if(GG.state==='idle'){ o.position.y=Math.abs(Math.sin(t*2.2))*0.03; faceTo(_gv.x,_gv.z,4); GG.head.rotation.z=Math.sin(t*1.3)*0.12; if(Math.random()<dt*0.4) GG.flap=0.5; }
+  if(GG.state==='idle'&&vr&&panel.visible&&world==='arrive'){   // VR: 안내판이 화면 가운데로 따라오므로 꽁드리는 안내판 오른쪽 옆(겹치지 않게)으로 옮겨 선다
+    panel.getWorldPosition(_gq); worlds.arrive.worldToLocal(_gq); let dx=_gq.x-_gv.x, dz=_gq.z-_gv.z; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;
+    const tx=_gv.x+dx*2.2-dz*1.8, tz=_gv.z+dz*2.2+dx*1.8, k=1-Math.exp(-dt*3), far=Math.hypot(tx-o.position.x,tz-o.position.z);
+    o.position.x+=(tx-o.position.x)*k; o.position.z+=(tz-o.position.z)*k; GG.hop=far>0.15?(GG.hop||0)+dt:0; }
+  if(GG.state==='idle'){ o.position.y=GG.hop>0?Math.abs(Math.sin(GG.hop*9))*0.12:Math.abs(Math.sin(t*2.2))*0.03; faceTo(_gv.x,_gv.z,4); GG.head.rotation.z=Math.sin(t*1.3)*0.12; if(Math.random()<dt*0.4) GG.flap=0.5; }
   else if(GG.state==='lead'){ const T=(GG.t+=dt);
     if(T<1.8){ faceTo(_gv.x,_gv.z,5); o.position.y=Math.abs(Math.sin(T*7))*0.06; GG.flap=0.2; GG.beak.position.y=GG.beakY+Math.abs(Math.sin(T*18))*0.012; }
     else { if(GG.bubble.visible&&T>2.6) GG.bubble.visible=false;
       const k=Math.min(1,(T-1.8)/2.6), e=ease(k); faceTo(_gp.x,_gp.z,8);
-      o.position.x=GG.home.x+(_gp.x-GG.home.x)*e; o.position.z=GG.home.z+(_gp.z-GG.home.z)*e; o.position.y=Math.abs(Math.sin((T-1.8)*9))*0.22*(1-k*0.3); GG.flap=0.2;
+      const F=GG.from||GG.home; o.position.x=F.x+(_gp.x-F.x)*e; o.position.z=F.z+(_gp.z-F.z)*e; o.position.y=Math.abs(Math.sin((T-1.8)*9))*0.22*(1-k*0.3); GG.flap=0.2;
       const rk=ease(Math.min(1,Math.max(0,(T-2.1)/2.9))); rig.position.z=GG.rz0+(-0.4-GG.rz0)*rk; rig.position.x=GG.rx0*(1-rk); if(vr) vigT=Math.max(vigT,0.6);
       if(T>4.3){ const j=Math.min(1,(T-4.3)/0.6); o.position.y=0.3+j*1.9; o.rotation.y+=dt*12; o.scale.setScalar(1.15*(1-j*0.95)); }
       if(T>4.6&&!GG.done){ GG.done=true; if(audioOn) whoosh(); fadeTo(1,0.6,0xffffff,()=>{ GG.state='idle'; o.visible=false; introArrive(); }); } } }

@@ -1,4 +1,4 @@
-// 보너스 체험: 양궁 (40초)
+// 보너스 체험: 양궁 (화살 10발 · 30초). 시작 전에 설명판을 보여 주고 검지 버튼(화면은 시작 단추)으로 시작. 10발을 다 쏘거나 30초가 지나면 끝
 // VR: 한 손(처음엔 왼손)으로 활을 잡고, 다른 손을 시위 가까이 가져가 검지(또는 쥐기) 버튼을 누른 채 뒤로 당겼다가 놓으면 화살이 날아간다.
 //     많이 당길수록 세고 멀리 날아가며, 화살은 중력 때문에 조금씩 떨어진다. A·X 버튼: 활 든 손 바꾸기. B·Y 2초: 나가기
 // PC: 마우스(터치)를 누르고 있으면 시위를 당기고, 놓으면 발사. 마우스로 겨눈다.
@@ -6,7 +6,7 @@
 // 게임에서는 import('./bonus_archery.js')로 불러 runArchery()를 부르고, bonus_archery.html은 따로 시험하는 페이지다.
 import * as THREE from 'three';
 
-export const ARCH_DUR=40;
+export const ARCH_DUR=30, ARROWS=10;
 const INTRO=3, GRAV=6, VMIN=12, VMAX=40, DRAW_MAX=0.5, ALEN=0.8, POOL=30, DOTS=20;
 const NOCK=new THREE.Vector3(0,0.05,0.14);   // 활 기준 시위 가운데(쉴 때)
 const FWD=new THREE.Vector3(0,0,-1);
@@ -101,7 +101,7 @@ function build(){
     x.fillStyle='#3a2a1a'; x.font=`400 56px ${DFONT}`; x.textAlign='center'; x.fillText('이렇게 쏴요',384,80);
     x.textAlign='left'; x.font=`700 33px ${FONT}`; x.fillStyle='#3a2a1a';
     ['① 한 손으로 활을 잡아요','② 다른 손을 시위에 대고 검지 버튼 꾹','③ 뒤로 쭉 당겼다가 놓으면 발사!'].forEach((s,i)=>x.fillText(s,44,150+i*54));
-    x.font=`500 26px ${FONT}`; x.fillStyle='#7a6a5a'; x.fillText('A·X 버튼: 활 든 손 바꾸기',44,318);
+    x.font=`500 26px ${FONT}`; x.fillStyle='#7a6a5a'; x.fillText('화살 10발 · 30초 · A·X 버튼: 활 든 손 바꾸기',44,318);
     x.strokeStyle='#e0d2bb'; x.lineWidth=3; x.beginPath(); x.moveTo(40,346); x.lineTo(728,346); x.stroke();
     const rows=[['7m 과녁','×1'],['12m 과녁','×2'],['18m · 움직이는 과녁','×3'],['풍선','50점'],['황금 풍선','200점']];
     x.font=`700 32px ${FONT}`; rows.forEach(([a,b],i)=>{ const y=394+i*50; x.fillStyle='#3a2a1a'; x.fillText(a,44,y); x.fillStyle='#e8322e'; x.textAlign='right'; x.fillText(b,724,y); x.textAlign='left'; });
@@ -150,7 +150,18 @@ function build(){
   parts.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parts.frustumCulled=false; parts.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(PART_N*3),3); scene.add(parts);
   const PART=[]; for(let i=0;i<PART_N;i++) PART.push({on:false,p:V3(),v:V3(),t:0,life:1,s:1,g:0});
 
-  return {scene,camera,arena,env,targets,mover,balloons,score,bow,nocked,handArrow,glove,arrows,dots,parts,PART};
+  // 시작 전 설명판 (VR에서 체험자 앞에 뜬다)
+  const how=board(1.7,1.12,1024,676); how.m.position.set(0,1.45,-1.9); how.m.material.depthTest=false; how.m.renderOrder=30; arena.add(how.m);   // 설명판은 늘 맨 앞에
+  { const x=how.c.getContext('2d'); x.fillStyle='rgba(255,252,240,.97)'; x.beginPath(); x.roundRect(6,6,1012,664,48); x.fill(); x.strokeStyle='#6b4426'; x.lineWidth=12; x.stroke();
+    x.textAlign='center'; x.fillStyle='#e8322e'; x.font=`400 40px ${DFONT}`; x.fillText('보너스 게임 · 화살 10발 · 30초',512,70);
+    x.fillStyle='#1f2a44'; x.font=`400 76px ${DFONT}`; x.fillText('양궁 대회',512,150);
+    x.textAlign='left'; x.fillStyle='#3a2a1a'; x.font=`700 38px ${FONT}`;
+    ['① 한 손으로 활을 잡아요','② 다른 손을 시위에 대고 검지 버튼을 꾹','③ 뒤로 쭉 당겼다가 놓으면 발사!'].forEach((t,i)=>x.fillText(t,70,226+i*58));
+    x.fillStyle='#e8322e'; x.font=`800 36px ${FONT}`; x.fillText('가운데 노란 곳 10점 · 먼 과녁일수록 ×2, ×3',70,418);
+    x.fillStyle='#4a5568'; x.font=`700 34px ${FONT}`; x.fillText('풍선 50점 · 황금 풍선 200점',70,470); x.fillText('10발을 다 쏘거나 30초가 지나면 끝나요',70,520);
+    x.textAlign='center'; x.beginPath(); x.roundRect(232,586,560,66,33); x.fillStyle='#e8322e'; x.fill(); x.fillStyle='#fff'; x.font=`800 38px ${FONT}`; x.fillText('검지 버튼을 당기면 시작!',512,632);
+    how.t.needsUpdate=true; }
+  return {scene,camera,arena,env,targets,mover,balloons,score,how,bow,nocked,handArrow,glove,arrows,dots,parts,PART};
 }
 
 /* ---------- 실행 ---------- */
@@ -183,6 +194,8 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     .arch-end .row{display:flex;flex-wrap:wrap;gap:10px}
     .arch-end button{font:700 17px ${FONT};border:0;border-radius:999px;padding:13px 22px;cursor:pointer;background:#e8322e;color:#fff}
     .arch-end button.g{background:#eef1f5;color:#1f2a44}
+    .arch-end .how{display:grid;gap:6px;margin:0;padding:0;list-style:none;color:#1f2a44;line-height:1.5}
+    .arch-end .how b{color:#e8322e}
     .arch-end button:focus-visible{outline:3px solid #2f8fe0;outline-offset:3px}`;
   document.head.appendChild(css);
   const mk=(cls,html='',tag='div')=>{ const d=document.createElement(tag); d.className='arch-ui '+cls; d.innerHTML=html; document.body.appendChild(d); return d; };
@@ -244,16 +257,16 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
   const mkHand=()=>({src:null,ok:false,pos:V3(),q:new THREE.Quaternion(),press:false,aPrev:false});
   const hands={left:mkHand(),right:mkHand()}; let bowHand='left';
   let mouse={x:0,y:0}, deskDraw=false;
-  const kd=e=>{ if(e.code==='Escape') return exit(); if(e.code==='Space'&&!e.repeat){ e.preventDefault(); startDesk(); } };
+  const kd=e=>{ if(e.code==='Escape') return exit(); if(state==='howto'&&(e.code==='Enter'||e.code==='Space')){ e.preventDefault(); beginGame(); return; } if(e.code==='Space'&&!e.repeat){ e.preventDefault(); startDesk(); } };
   const ku=e=>{ if(e.code==='Space') releaseDesk(); };
   const pm=e=>{ const r=renderer.domElement.getBoundingClientRect(); mouse.x=clamp((e.clientX-r.left)/r.width*2-1,-1,1); mouse.y=clamp(-((e.clientY-r.top)/r.height*2-1),-1,1); cross.style.left=e.clientX+'px'; cross.style.top=e.clientY+'px'; };
-  const pd=e=>{ if(e.target.closest&&(e.target.closest('.arch-end')||e.target.closest('.arch-quit'))) return; pm(e); startDesk(); };
+  const pd=e=>{ if(state==='howto') return; if(e.target.closest&&(e.target.closest('.arch-end')||e.target.closest('.arch-quit'))) return; pm(e); startDesk(); };
   const pu=()=>releaseDesk();
   const cm=e=>e.preventDefault();
   addEventListener('keydown',kd); addEventListener('keyup',ku); addEventListener('pointermove',pm); addEventListener('pointerdown',pd); addEventListener('pointerup',pu); addEventListener('pointercancel',pu); addEventListener('contextmenu',cm);
 
   // 상태
-  let state='intro', T0=performance.now()/1000, score=0, shots=0, hits=0, tens=0, combo=0, calib=!vrNow(), exiting=false, endT=0, trigPrev=false, lastCount=0;
+  let state='howto', howT=performance.now(), doneT=0, T0=performance.now()/1000, score=0, shots=0, hits=0, tens=0, combo=0, calib=!vrNow(), exiting=false, endT=0, trigPrev=false, lastCount=0;
   let drawing=false, pull=0, prevPull=0, cool=0, vib=0, balloonT=2, subMsg='', subT=0;
   const now=()=>performance.now()/1000-T0;
   const camPos=V3(), tmp=V3(), tmp2=V3(), m4=new THREE.Matrix4(), dummy=new THREE.Object3D(), _q=new THREE.Quaternion(), _a=V3(), _b=V3();
@@ -264,11 +277,11 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
   w.arena.position.set(0,0,0); w.arena.rotation.set(0,0,0); w.arena.updateMatrixWorld(true); w.camera.position.set(0,1.5,0); w.camera.rotation.set(0,0,0);
   const local=(x,y,z)=>w.arena.localToWorld(V3(x,y,z));
 
-  function startDesk(){ if(vrNow()||state!=='play'||cool>0) return; deskDraw=true; drawing=true; pull=0; SFX.nock(); }
+  function startDesk(){ if(vrNow()||state!=='play'||cool>0||shots>=ARROWS) return; deskDraw=true; drawing=true; pull=0; SFX.nock(); }
   function releaseDesk(){ if(!deskDraw) return; deskDraw=false; release(); }
   function release(){ if(!drawing) return; drawing=false; if(pull>0.09&&state==='play') fire(); pull=0; }
   const deskStart=V3(), deskDir=V3(0,0,-1);   // PC: 화살은 조준선(화면 가운데 눈높이)에서 나간다
-  function fire(){ const k=clamp(pull/DRAW_MAX,0,1), speed=lerp(VMIN,VMAX,Math.pow(k,0.8));
+  function fire(){ if(shots>=ARROWS) return; const k=clamp(pull/DRAW_MAX,0,1), speed=lerp(VMIN,VMAX,Math.pow(k,0.8));
     w.bow.updateMatrixWorld(true); const start=V3(); let dir;
     if(vrNow()){ w.nocked.getWorldPosition(start); dir=FWD.clone().applyQuaternion(w.bow.getWorldQuaternion(_q)).normalize(); } else { start.copy(deskStart); dir=deskDir.clone(); }
     let a=w.arrows.find(x=>x.state==='off'); if(!a){ a=w.arrows.reduce((m,x)=>x.state!=='fly'&&(!m||x.when<m.when)?x:m,null); if(!a) return; }
@@ -301,14 +314,14 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     if(gold){ b.mat.color.setHex(0xffc928); b.mat.metalness=0.7; b.mat.emissive.setHex(0x6a4400); } else { b.mat.color.setHex([0xff6b6b,0x4fb3ff,0x6fd36b,0xb58cff,0xff9ec7][Math.random()*5|0]); b.mat.metalness=0.05; b.mat.emissive.setHex(0x000000); } }
 
   function finish(){ state='end'; endT=now(); drawing=false; deskDraw=false; pull=0;
-    const rank=score>=1700?'신궁 탄생!':score>=1000?'명사수!':score>=400?'꼬마 궁수!':'다음엔 더 잘할 수 있어요!';
+    const rank=score>=1500?'신궁 탄생!':score>=900?'명사수!':score>=400?'꼬마 궁수!':'다음엔 더 잘할 수 있어요!';
     drawBoard(`${score}점`,rank,true); SFX.gold();
     if(!vrNow()){ cross.hidden=true; powEl.hidden=true; helpEl.hidden=true;
-      endEl=mk('arch-end',`<div class="card"><div class="k">양궁 끝</div><h2>${score}점</h2><p>${rank}<br>쏜 화살 ${shots}발 · 맞힌 화살 ${hits}발 · 정중앙 ${tens}번</p><div class="row">${again?'<button type="button" class="g" data-a="again">다시 하기</button>':''}<button type="button" data-a="exit">${again?'처음으로':'돌아가기'}</button></div></div>`);
+      endEl=mk('arch-end',`<div class="card"><div class="k">양궁 끝</div><h2>${score}점</h2><p>${rank}<br>쏜 화살 ${shots}/${ARROWS}발 · 맞힌 화살 ${hits}발 · 정중앙 ${tens}번</p><div class="row">${again?'<button type="button" class="g" data-a="again">다시 하기</button>':''}<button type="button" data-a="exit">${again?'처음으로':'돌아가기'}</button></div></div>`);
       endEl.addEventListener('click',e=>{ const a=e.target.closest('button')?.dataset.a; if(a==='exit') exit(); else if(a==='again') restart(); }); }
     else drawBoard(`${score}점`,rank+' · 검지 버튼: 돌아가기',true); }
   function cleanup(){ removeEventListener('keydown',kd); removeEventListener('keyup',ku); removeEventListener('pointermove',pm); removeEventListener('pointerdown',pd); removeEventListener('pointerup',pu); removeEventListener('pointercancel',pu); removeEventListener('contextmenu',cm); removeEventListener('resize',size);
-    for(const el of [topEl,helpEl,cross,powEl,endEl,css,quitEl]) el?.remove(); w.scene.remove(quitTag); qt.dispose(); quitTag.material.dispose(); quitTag.geometry.dispose(); document.body.classList.remove('arch-on');
+    for(const el of [topEl,helpEl,cross,powEl,endEl,css,quitEl,howEl]) el?.remove(); w.scene.remove(quitTag); qt.dispose(); quitTag.material.dispose(); quitTag.geometry.dispose(); document.body.classList.remove('arch-on');
     if(music) clearInterval(music); if(ac){ try{ ac.close(); }catch(e){} }
     for(const p of pops){ w.scene.remove(p.s); p.s.material.map.dispose(); p.s.material.dispose(); } pops.length=0;
     renderer.setAnimationLoop(null); renderer.toneMapping=saved.tm; renderer.toneMappingExposure=saved.te; renderer.shadowMap.enabled=saved.sh; renderer.setClearAlpha(saved.ca); }
@@ -316,9 +329,18 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
   function restart(){ cleanup(); runArchery({renderer,onExit,again,ar}); }
 
   drawBoard('준비!','시위를 당겨 과녁을 맞혀요!');
+  // 시작 전 설명창: 화면은 카드와 시작 단추, VR은 앞에 뜬 설명판(검지 버튼으로 시작)
+  let howEl=null;
+  if(!vrNow()){ cross.hidden=true; helpEl.hidden=true; powEl.hidden=true;
+    howEl=mk('arch-end',`<div class="card"><div class="k">보너스 게임 · 화살 10발 · 30초</div><h2>양궁 대회</h2><p>마우스를 누르고 있으면 시위를 당기고, 놓으면 화살이 날아가요. 오래 당길수록 멀리 날아가요.</p><ul class="how"><li>가운데 노란 곳이 <b>10점</b></li><li>먼 과녁일수록 점수가 <b>×2, ×3</b></li><li>풍선 <b>50점</b> · 황금 풍선 <b>200점</b></li><li>10발을 다 쏘거나 30초가 지나면 끝나요</li></ul><div class="row"><button type="button" data-a="go">시작!</button></div></div>`);
+    howEl.addEventListener('click',e=>{ if(e.target.closest('button')?.dataset.a==='go') beginGame(); }); setTimeout(()=>howEl?.querySelector('button')?.focus(),50); }
+  function beginGame(){ if(state!=='howto') return; state='intro'; T0=performance.now()/1000; lastCount=0; howEl?.remove(); howEl=null; w.how.m.visible=false;
+    if(!vrNow()){ cross.hidden=false; helpEl.hidden=false; powEl.hidden=false; } SFX.tick(); }
   const ray=new THREE.Raycaster(), clock=new THREE.Clock(); let frame=0, quitHold=0;
   const bu=w.bow.userData, TIP=[V3(0,0.47,0.14),V3(0,-0.47,0.14)];
   renderer.setAnimationLoop(()=>{
+    if(state==='howto') T0=performance.now()/1000;   // 설명을 읽는 동안은 시간이 가지 않는다
+    w.how.m.visible=state==='howto'&&vrNow();
     const dt=Math.min(clock.getDelta(),0.05), vr=vrNow(), t=now(); frame++;
     { let b=false; if(vr) for(const src of renderer.xr.getSession().inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;   // B·Y 2초: 나가기
       quitHold=b?(quitHold||performance.now()):0; if(b&&frame%12===0) for(const s of renderer.xr.getSession().inputSources) haptic(s,0.25,40);
@@ -345,15 +367,16 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
         else B.quaternion.copy(BH.q);
         B.updateMatrixWorld(true); }
       if(BH.ok&&DH.ok){ const loc=B.worldToLocal(DH.pos.clone()), near=loc.distanceTo(NOCK)<0.28;
-        if(!drawing&&DH.press&&near&&cool<=0&&state==='play'){ drawing=true; pull=0; SFX.nock(); haptic(DH.src,0.6,40); }
+        if(!drawing&&DH.press&&near&&cool<=0&&state==='play'&&shots<ARROWS){ drawing=true; pull=0; SFX.nock(); haptic(DH.src,0.6,40); }
         if(drawing){ if(!DH.press) release(); else pull=clamp(loc.z-NOCK.z,0,DRAW_MAX); }
         bu.glow.material.opacity=!drawing&&near&&state==='play'?0.55+Math.sin(t*12)*0.3:!drawing&&state==='play'?0.22:0; }
       else { if(drawing) release(); bu.glow.material.opacity=0; }
       // 당기는 동안 손에 떨림
       if(drawing&&frame%4===0){ const k=pull/DRAW_MAX; haptic(DH.src,0.05+0.4*k,25); haptic(BH.src,0.03+0.15*k,25); }
       w.glove.visible=DH.ok; if(DH.ok) w.glove.position.copy(DH.pos);
-      w.handArrow.visible=DH.ok&&!drawing&&cool<=0&&state==='play'; if(w.handArrow.visible){ w.handArrow.quaternion.copy(DH.q); w.handArrow.position.copy(DH.pos).addScaledVector(tmp.copy(FWD).applyQuaternion(DH.q),-(ALEN-0.06)); }
-      if(state==='end'){ const trig=hands.left.press||hands.right.press; if(t-endT>1.5&&trig&&!trigPrev) exit(); trigPrev=trig; } }
+      w.handArrow.visible=DH.ok&&!drawing&&cool<=0&&state==='play'&&shots<ARROWS; if(w.handArrow.visible){ w.handArrow.quaternion.copy(DH.q); w.handArrow.position.copy(DH.pos).addScaledVector(tmp.copy(FWD).applyQuaternion(DH.q),-(ALEN-0.06)); }
+      if(state==='end'){ const trig=hands.left.press||hands.right.press; if(t-endT>1.5&&trig&&!trigPrev) exit(); trigPrev=trig; }
+      if(state==='howto'){ const trig=hands.left.press||hands.right.press; if(performance.now()-howT>1000&&trig&&!trigPrev) beginGame(); trigPrev=trig; } }
     else { // 화면: 마우스로 둘러보며 겨누기
       w.camera.rotation.set(mouse.y*0.3,-mouse.x*0.55,0,'YXZ'); w.camera.updateMatrixWorld();
       ray.setFromCamera({x:mouse.x,y:mouse.y},w.camera); const aim=ray.ray.at(25,V3()); deskDir.copy(ray.ray.direction); deskStart.copy(ray.ray.origin).addScaledVector(deskDir,0.5).y-=0.06;
@@ -369,7 +392,7 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
       const np=V3(0,NOCK.y,NOCK.z+pull+Math.sin(t*70)*0.012*vib);
       const seg=(m,a,b)=>{ const d=V3().subVectors(b,a); m.position.copy(a).addScaledVector(d,0.5); m.scale.set(1,d.length(),1); m.quaternion.setFromUnitVectors(V3(0,1,0),d.normalize()); };
       seg(bu.s1,tT,np); seg(bu.s2,np,tB); bu.glow.position.copy(np);
-      const showNock=state==='play'&&cool<=0&&(drawing||!vr); w.nocked.visible=showNock; w.nocked.position.set(0,NOCK.y,NOCK.z+pull-ALEN); }
+      const showNock=state==='play'&&cool<=0&&shots<ARROWS&&(drawing||!vr); w.nocked.visible=showNock; w.nocked.position.set(0,NOCK.y,NOCK.z+pull-ALEN); }
     if(drawing){ if(vr){ w.nocked.updateMatrixWorld(true); aimStart=w.nocked.getWorldPosition(V3()); aimDir=FWD.clone().applyQuaternion(B.getWorldQuaternion(_q)); } else { aimStart=deskStart; aimDir=deskDir; } }
     trajectory(aimStart,aimDir,lerp(VMIN,VMAX,Math.pow(clamp(pull/DRAW_MAX,0,1),0.8)));
     if(creak&&ac){ const d=Math.max(0,pull-prevPull)/Math.max(dt,0.001); creak.gain.setTargetAtTime(drawing?clamp(d*0.12,0,0.07):0,ac.currentTime,0.03); } prevPull=pull;
@@ -398,14 +421,16 @@ export async function runArchery({renderer,onExit,again=false,ar=false}){
     const playT=t-INTRO;
     if(state==='intro'){ const n=Math.ceil(INTRO-t); if(n!==lastCount&&n>0){ lastCount=n; drawBoard(String(n),'시위를 당겨 과녁을 맞혀요!',true); SFX.tick(); }
       if(t>=INTRO){ state='play'; SFX.go(); balloonT=1.5; } }
-    if(state==='play'){ subT-=dt; if(frame%3===0) drawBoard(`${score}점`,subT>0?subMsg:`남은 시간 ${Math.max(0,Math.ceil(ARCH_DUR-playT))}초`); if(playT>=ARCH_DUR) finish(); }
+    if(state==='play'){ subT-=dt; if(frame%3===0) drawBoard(`${score}점`,subT>0?subMsg:`남은 화살 ${ARROWS-shots}발 · ${Math.max(0,Math.ceil(ARCH_DUR-playT))}초`);
+      if(shots>=ARROWS&&!drawing&&!w.arrows.some(a=>a.state==='fly')){ doneT+=dt; if(doneT>1.2) finish(); }   // 10발을 다 쏘고 마지막 화살이 꽂히면 끝
+      if(state==='play'&&playT>=ARCH_DUR) finish(); }
     for(const p of pops){ p.t+=dt; p.s.position.y+=dt*0.5; p.s.material.opacity=1-Math.max(0,p.t-0.8)/0.6; }
     for(let i=pops.length-1;i>=0;i--) if(pops[i].t>1.4){ const p=pops[i]; w.scene.remove(p.s); p.s.material.map.dispose(); p.s.material.dispose(); pops.splice(i,1); }
-    topEl.textContent=`점수 ${score} · ${state==='intro'?'곧 시작':state==='play'?`남은 ${Math.max(0,Math.ceil(ARCH_DUR-playT))}초`:'끝!'}`;
+    topEl.textContent=`점수 ${score} · ${state==='howto'?'설명을 읽어요':state==='intro'?'곧 시작':state==='play'?`화살 ${ARROWS-shots}발 · ${Math.max(0,Math.ceil(ARCH_DUR-playT))}초`:'끝!'}`;
     renderer.render(w.scene,w.camera);
   });
   // 점검용
-  window.__arch={ get t(){ return now(); }, get state(){ return state; }, get score(){ return {score,shots,hits,tens}; },
+  window.__arch={ begin:()=>beginGame(), get t(){ return now(); }, get state(){ return state; }, get score(){ return {score,shots,hits,tens}; },
     seek:s=>{ T0=performance.now()/1000-s; }, aim:(x,y)=>{ mouse.x=x; mouse.y=y; }, draw:startDesk, release:releaseDesk, setPull:p=>{ pull=p; },
     aimAt:(i,dy=0)=>{ const T=w.targets[i]; for(let k=0;k<12;k++){ w.camera.rotation.set(mouse.y*0.3,-mouse.x*0.55,0,'YXZ'); w.camera.updateMatrixWorld(); const p=T.tilt.getWorldPosition(V3()).project(w.camera); mouse.x=clamp(p.x,-1,1); mouse.y=clamp(p.y+dy,-1,1); } return {x:mouse.x,y:mouse.y}; },
     target:i=>{ const T=w.targets[i]; const p=T.tilt.getWorldPosition(V3()).project(w.camera); return {x:p.x,y:p.y}; }, exit };
