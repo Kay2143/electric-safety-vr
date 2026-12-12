@@ -1256,10 +1256,9 @@ function layout(ctx,draw){
     text('컨트롤러를 쥐고 아래 버튼을 하나씩 실제로 눌러 봐요. 누르면 초록색으로 바뀌어요.',28,'500','#c9d6df',40); gap(16);
     rows.forEach(([k,act,use],i)=>{ const ok=!!tut.done[k], extra=k==='hold'&&!ok&&tut.holdT>0?` (${tut.holdT.toFixed(1)}초)`:''; option(`${act}${extra} → ${use}`,ok?'✓':i,null,ok?'right':null); gap(10); });
     if(T.tip){ gap(4); text(T.tip,26,'500','#9fb3c1',38); }
-    gap(4); text('체험 시간은 3분이에요. 그만하려면 왼손목 아래 빨간 "나가기"를 겨누고 트리거, 또는 B·Y 버튼을 2초 꾹 눌러요.',26,'700','#ffb3a8',38);
+    gap(4); text(tut.exp==='fire'?'체험 시간은 3분이에요. 그만하려면 왼손목 아래 빨간 "나가기"를 겨누고 트리거를 당겨요.':'체험 시간은 3분이에요. 그만하려면 왼손목 아래 빨간 "나가기"를 겨누고 트리거, 또는 B·Y 버튼을 2초 꾹 눌러요.',26,'700','#ffb3a8',38);
     gap(18);
     if(n===rows.length) text('잘했어요! 곧 시작해요',34,'700','#38c97a',46);
-    else cta(`건너뛰기 (${n}/${rows.length})`,'tut_skip',true);
   } else if(ui.mode==='story'){
     const s=STORY[ui.story];
     text(s.kicker,30,'400','#ffc928',40,DFONT); gap(6);
@@ -1372,7 +1371,7 @@ function layout(ctx,draw){
     text(e.title,48,'400','#f1f5f7',60,DFONT); gap(16);
     if(e.pic) picBlock(e.pic,e.body,true); else e.body.split('\n').forEach(l=>{ text('· '+l,31,'500','#e2eaef',46); gap(8); }); gap(14);
     if(draw){ for(let i=0;i<B3EDU.length;i++){ ctx.fillStyle=i===B3.edu?'#ffc928':'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.arc(CW/2+(i-(B3EDU.length-1)/2)*34,y+8,9,0,7); ctx.fill(); } } y+=34;
-    cta(B3.edu<B3EDU.length-1?'다음':'알겠어요!','b3next'); gap(14); if(B3.edu<B3EDU.length-1) cta('교육 건너뛰기','b3skip',true);
+    cta(B3.edu<B3EDU.length-1?'다음':'알겠어요!','b3next');   // 학생들이 꼭 읽어야 하는 정보라 건너뛰기는 두지 않는다
   } else if(ui.mode==='b3bag'){
     const kg=b3Kg(), over=kg>B3_MAXKG+1e-9, left=b3CoreLeft();
     text('비상가방',30,'400','#ffc928',40,DFONT); gap(6);
@@ -1408,7 +1407,7 @@ function layout(ctx,draw){
     const st=m2Stars(), g=M2.goals;
     text(MODE==='all'?'미션 2 완료 · 소방 체험':'소방 체험 완료',30,'400','#ffc928',40,DFONT); gap(6);
     ctx.font=`400 84px ${DFONT}`; if(draw){ ctx.textAlign='center'; ctx.textBaseline='top'; for(let i=0;i<3;i++){ ctx.fillStyle=i<st?'#ffc928':'rgba(255,255,255,.15)'; ctx.fillText('★',CW/2+(i-1)*104,y); } ctx.textAlign='left'; } y+=100;
-    [['"불이야!" 알리고 119 신고',g.report],['전기 불에 ABC 분말 소화기',g.elec],['식용유 불에 K급 소화기',g.oil],['종이 불은 물 양동이로',g.paper],['불이 커지면 소화보다 대피',g.evac],['낮은 자세로 연기 피하기',g.smoke]]
+    [['"불이야!" 알리고 119 신고',g.report],['전기 불에 ABC 분말 소화기',g.elec],['식용유 불에 K급 소화기',g.oil],['종이 불은 물 양동이로',g.paper],['불이 커지면 소화보다 대피',g.evac],['어둠 속에서 비상구 표시등 따라 나가기',g.smoke]]
       .forEach(([s,ok])=>text((ok?'✓ ':'△ ')+s,30,'700',ok?'#38c97a':'#ffb3a8',44)); gap(14);
     text('소화기 사용 순서: 안전핀 뽑기 → 불 아래쪽 겨누기 → 손잡이 꽉 쥐기 → 빗자루로 쓸듯이',28,'500','#c9d6df',42); gap(26);
     if(st===3){ text('만점 보너스! 보너스 게임을 하나 골라요.',28,'700','#ffc928',42); gap(10); cta('보너스 게임 고르기','bonus'); gap(14); }
@@ -1490,7 +1489,15 @@ let vrTipT=0;
 function showVrTip(msg){ if(!renderer.xr.isPresenting) return; const x=vtctx; x.clearRect(0,0,1024,200); rr(x,4,4,1016,192,30); x.fillStyle='rgba(10,20,28,.9)'; x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,201,40,.7)'; x.stroke();
   x.textBaseline='middle'; x.fillStyle='#f1f5f7'; x.font=`700 40px ${FONT}`; const ls=wrap(x,msg,960).slice(0,3), lh=50, y0=100-(ls.length-1)*lh/2;
   ls.forEach((l,i)=>{ x.textAlign='center'; x.fillText(l,512,y0+i*lh); }); x.textAlign='left'; vttex.needsUpdate=true; vrTip.visible=true; vrTipT=3.5; }
-function updateVrTip(dt,vr){ if(!vr){ vrTip.visible=false; vrTipT=0; return; } if(vrTipT>0){ vrTipT-=dt; if(vrTipT<=0) vrTip.visible=false; } }
+// VR 위치 표시: 전기 체험에서 지금 있는 방 이름을 눈앞 아래쪽에 늘 띄운다 (욕실·거실…)
+const rtcan=cvs(512,96), rttex=new THREE.CanvasTexture(rtcan); rttex.colorSpace=THREE.SRGBColorSpace;
+const roomTag=new THREE.Mesh(new THREE.PlaneGeometry(0.36,0.068),new THREE.MeshBasicMaterial({map:rttex,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));
+roomTag.position.set(0,-0.38,-0.9); roomTag.renderOrder=9997; roomTag.frustumCulled=false; roomTag.visible=false; camera.add(roomTag);
+let roomTagName='';
+function drawRoomTag(name){ if(name===roomTagName) return; roomTagName=name; const x=rtcan.getContext('2d'); x.clearRect(0,0,512,96); rr(x,4,4,504,88,40); x.fillStyle='rgba(10,20,28,.85)'; x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,201,40,.8)'; x.stroke();
+  x.textAlign='center'; x.textBaseline='middle'; x.fillStyle='#9fb3c1'; x.font=`700 30px ${FONT}`; x.fillText('지금 위치',150,50); x.fillStyle='#ffc928'; x.font=`400 46px ${DFONT}`; x.fillText(name,340,52); rttex.needsUpdate=true; }
+function updateVrTip(dt,vr){ roomTag.visible=vr&&world==='house'&&started&&!panel.visible; if(roomTag.visible) drawRoomTag(curRoom.name);
+  if(!vr){ vrTip.visible=false; vrTipT=0; return; } if(vrTipT>0){ vrTipT-=dt; if(vrTipT<=0) vrTip.visible=false; } }
 function toast(msg){ toastEl.textContent=msg; toastEl.hidden=false; toastT=2.2; wristMsg=msg; wristMsgT=3.5; wristDirty=true; showVrTip(msg); }
 
 function applySolvedVisual(hz,on){
@@ -1546,8 +1553,7 @@ const TUT={
     ['lgrip','왼손 쥐기 버튼을 쥐어 봐요','소화기 들기 (보관함에 손을 대고)'],
     ['rtrig','오른손 검지 버튼을 당겨 봐요','안전핀 뽑기'],
     ['rgrip','오른손 쥐기 버튼을 쥐어 봐요','노즐(호스 끝) 잡기'],
-    ['hold','검지 버튼을 1초 꾹 누르고 있어요','소화기 분사하기'],
-    ['by','B 또는 Y 버튼을 눌러 봐요','낮은 자세 (대피할 때)']]},
+    ['hold','검지 버튼을 1초 꾹 누르고 있어요','소화기 분사하기']]},
   bag:{name:'비상가방 체험',rows:[
     ['ls','왼손 스틱을 밀어 봐요','걷기'],
     ['rs','오른손 스틱을 옆으로 밀어 봐요','몸 돌리기'],
@@ -1575,7 +1581,6 @@ function tutPoll(dt){ if(!tut||!panel.visible||ui.mode!=='tut') return; const se
   if(keys.every(k=>tut.done[k])){ tut.allT+=dt; if(tut.allT>1.2) tutFinish(); } }
 function showStory(id){ ui.story=id; showPanel('story'); }
 function onAction(key){
-  if(key==='tut_skip'){ if(tut&&performance.now()-tut.t0>1500) tutFinish(); return; }
   if(key==='start'){ started=true; startAudio(); hidePanel(); stage=1; torch.intensity=TORCH_I; guide.visible=true; placeGuide(true); xpStart('elec'); wristDirty=true; }
   else if(key==='close') hidePanel();
   else if(key.startsWith('opt')) answer(+key.slice(3));
@@ -1728,15 +1733,15 @@ function pollTrigger(){ const ses=renderer.xr.getSession(); if(!ses) return; let
     if(!rise||!panel.visible||window.__bonusOn||performance.now()-lastPanelAct<350) continue;
     const c=controllers.find(k=>k.userData.hand&&k.userData.hand===src.handedness)||controllers[i]; if(!c) continue;
     castFromController(c); const r=pickRay(); if(r&&((r.type==='panel'&&buttonAt(r.hit.uv))||r.type==='exit')){ lastPanelAct=performance.now(); activate(r,c); } } }
-// B·Y 버튼: 짧게 누르면 앉기/서기(소방은 낮은 자세), 2초 꾹 누르면 나가기. 어느 장면에서나 (보너스 게임도 B·Y 2초)
+// B·Y 버튼: 짧게 누르면 앉기/서기(소방에서는 아무 일 없음), 2초 꾹 누르면 나가기. 어느 장면에서나 (보너스 게임도 B·Y 2초)
 let byHold=0, byFired=false, byWas=false;
 function pollBY(dt){ const ses=renderer.xr.getSession(); if(!ses) return; let b=false; for(const src of ses.inputSources) if(src.gamepad?.buttons?.[5]?.pressed) b=true;
   if(b){ byHold+=dt; if(!byFired&&byHold>=2){ byFired=true; requestExit(); } else if(!byFired&&byHold>0.6&&frame%12===0) for(const c of controllers) hapticC(c,0.25,40); }
   else if(byWas){ if(!byFired&&byHold<0.6) byTap(); byHold=0; byFired=false; }
   byWas=b; }
 function byTap(){ if(panel.visible||fader.on) return;
-  if(world==='fire') m2Crouch(!M2.crouch);
-  else if((world==='house'&&started)||world==='bag'){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; } }
+  if(world==='fire') return;   // 소방: 앉기·낮은 자세 없음 (서서 대피)
+  if((world==='house'&&started)||world==='bag'){ seated=!seated; rig.position.y=seated?SEAT_LIFT:0; toast(seated?'앉아서 하기: 눈높이를 올렸어요':'서서 하기: 눈높이를 원래대로'); wristDirty=true; } }
 // 멀미 줄이기: 움직이는 동안 시야 가장자리를 부드럽게 어둡게 한다 (눈 가운데만 보이게). VR에서만
 const vigMat=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false,uniforms:{uA:{value:0}},
   vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -1825,9 +1830,9 @@ addEventListener('keydown',e=>{
   keys[e.code]=true; if(audioOn) startAudio();
   if(e.code==='Escape'&&!(panel.visible&&(ui.mode==='question'||ui.mode==='b3bag'))){ e.preventDefault(); requestExit(); return; }
   if(panel.visible&&ui.mode==='timeup'&&(e.code==='Enter'||e.code==='Space')){ onAction('timeup_exit'); return; }
-  // 소방 훈련: R 안전핀 · 스페이스(누르고 있기) 분사 · C 낮은 자세 · E 소화기 집기
+  // 소방 훈련: R 안전핀 · 스페이스(누르고 있기) 분사 · E 소화기 집기 (낮은 자세는 없앰: 서서 대피)
   if(world==='fire'&&!panel.visible){
-    if(e.code==='KeyR') m2Pin(); else if(e.code==='Space') m2SprayStart(); else if(e.code==='KeyC') m2Crouch(!M2.crouch); else if(e.code==='KeyE') m2PickNear();
+    if(e.code==='KeyR') m2Pin(); else if(e.code==='Space') m2SprayStart(); else if(e.code==='KeyE') m2PickNear();
     return; }
   if(world==='bag'&&!panel.visible){ if(e.code==='KeyE'||e.code==='Space'||e.code==='Enter') b3Interact(); else if(e.code==='KeyB'||e.code==='Tab'){ e.preventDefault(); b3OpenBag(); } return; }
   if(panel.visible){
@@ -1904,8 +1909,8 @@ function drawWrist(line,secs){ if(world==='bag') return drawWristBag(line,secs);
   HAZARDS.forEach((hz,i)=>{ x.fillStyle= hz.id in fixed?(solved[hz.id]?'#38c97a':'#ff6b5a'):'rgba(255,255,255,.18)'; rr(x,28+i*46,76,38,12,6); x.fill(); });
   x.font=`700 30px ${FONT}`; x.fillStyle='#f1f5f7'; wrap(x,wristMsgT>0?wristMsg:line,456).slice(0,3).forEach((l,i)=>x.fillText(l,28,112+i*40));
   if(secs!=null){ x.fillStyle=typeof secs==='string'&&XP.left>30?'#ffc928':'#ff6b5a'; x.font=`400 44px ${DFONT}`; x.textAlign='right'; x.fillText(typeof secs==='string'?secs:`${secs}초`,484,228); x.textAlign='left'; }
-  x.fillStyle='#7f93a2'; x.font=`500 20px ${FONT}`; x.fillText(world==='fire'?'B·Y 짧게: 낮은 자세':seated?'B·Y 짧게: 서서 하기':'B·Y 짧게: 앉아서 하기',28,262);
-  x.fillStyle='#ffc928'; x.font=`700 22px ${FONT}`; x.textAlign='right'; x.fillText('나가기: 아래 빨간 버튼 · B·Y 2초',484,262); x.textAlign='left';
+  x.fillStyle='#7f93a2'; x.font=`500 20px ${FONT}`; x.fillText(world==='fire'?'':seated?'B·Y 짧게: 서서 하기':'B·Y 짧게: 앉아서 하기',28,262);
+  x.fillStyle='#ffc928'; x.font=`700 22px ${FONT}`; x.textAlign='right'; x.fillText(world==='fire'?'나가기: 아래 빨간 버튼':'나가기: 아래 빨간 버튼 · B·Y 2초',484,262); x.textAlign='left';
   wtex.needsUpdate=true; }
 // 손이 정해지면 손전등은 오른손, 손목 화면은 왼손에 붙인다
 function attachHands(){ if(!renderer.xr.isPresenting) return;
@@ -2007,7 +2012,7 @@ const DEPART={
   elec:{pic:'img/st_elec_depart.jpg',kicker:'전기안전 체험',title:'라온이네 집으로 출발!',body:'비 오는 밤, 라온이네 집에 전기가 나갔어요. 신나게 달려가서 반짝이와 함께 집 안의 전기 위험을 찾아 고쳐요.',sign:['전기안전 체험','집 안의 전기 위험을 찾아 고쳐요'],cap:'라온이네 집에 도착!'},
   pick:{sign:['안전 체험 VR','A 전기 · B 소방 · C 비상가방']},
   bag:{pic:'img/st_bag_depart.jpg',kicker:'비상가방 체험',title:'우리 집으로 출발!',body:'한밤중에 지진이 나요. 먼저 꽁드리와 재난 대비 방법을 배우고, 집 안 여러 방을 돌며 비상가방을 싸서 대피해요.',sign:['비상가방 체험','지진! 비상가방을 싸서 대피해요'],cap:'우리 집에 도착!'},
-  fire:{pic:'img/st_fire_depart.jpg',kicker:'소방안전 체험',title:'소방 훈련장으로 출발!',body:'소방 대원이 되어 불의 종류에 맞는 소화기로 불을 끄고, 불이 커지면 낮은 자세로 대피해요.',sign:['소방안전 체험','소화기로 불을 끄고 대피해요'],cap:'소방 훈련장에 도착!'},
+  fire:{pic:'img/st_fire_depart.jpg',kicker:'소방안전 체험',title:'소방 훈련장으로 출발!',body:'소방 대원이 되어 불의 종류에 맞는 소화기로 불을 끄고, 불이 커지면 비상구 표시등을 따라 대피해요.',sign:['소방안전 체험','소화기로 불을 끄고 대피해요'],cap:'소방 훈련장에 도착!'},
 };
 let world='house';                       // 'house' 집 · 'travel' 이동 중 · 'arrive' 도착
 const travelScene=new THREE.Scene();
@@ -2361,7 +2366,7 @@ function updateTravel(dt,t,vr){
 
 /* ================= 미션 2: 소방 체험 ================= */
 // 흐름: 화재 경보 → ① 알리고 신고 → ② 전기 불(멀티탭)을 알맞은 소화기로 끄기 → ③ 식용유 불 끄기
-//       → ④ 휴지통 종이 불을 물 양동이로 끄기 → ⑤ 커튼으로 번져 커진 불: 대피 판단 → ⑥ 낮은 자세로 비상구까지 대피 → ⑦ 끝
+//       → ④ 휴지통 종이 불을 물 양동이로 끄기 → ⑤ 커튼으로 번져 커진 불: 대피 판단 → ⑥ 어둠 속에서 비상구 표시등을 찾아 서서 대피 → ⑦ 끝
 // VR에서는 손으로 직접: 왼손으로 소화기를 들고, 오른손 검지(트리거)로 안전핀을 뽑고, 오른손 쥐기로 노즐을 잡아 겨누고, 어느 손 검지로든 손잡이를 쥔다.
 // 물 양동이는 두 손으로 잡고 앞으로 휙 끼얹는다.
 const fireScene=new THREE.Scene(); CEL.fire=makeCelebrate(fireScene);
@@ -2399,7 +2404,7 @@ const M2STORY={
   m2oil:{pic:'img/m2oil.jpg',kicker:'두 번째 불',title:'주방에서 또 불이!',body:'프라이팬의 식용유에 불이 붙었어요. 식용유 불에는 어떤 소화기가 알맞을까요? 들고 있는 것을 쓰거나, 보관함에서 다시 골라도 돼요.',cta:'주방으로',key:'m2ok'},
   m2reig:{pic:'img/m2reig.jpg',kicker:'다시 불이 붙었어요',title:'식용유 불은 K급 소화기!',body:'분말 소화기로 불꽃은 잡았지만, 기름이 아직 뜨거워서 다시 불이 붙었어요. 식용유 불에는 기름 표면을 덮어 식혀 주는 K급(주방용) 소화기가 알맞아요.',cta:'K급 소화기 받기',key:'m2getk'},
   m2paper:{pic:'img/m2paper.jpg',kicker:'세 번째 불',title:'휴지통 종이에 불이!',body:'휴지통 속 종이에 불이 붙었어요. 종이·나무·천이 타는 불(일반 화재)은 물로 끌 수 있어요. 보관함의 물 양동이를 들고 가서 불 위로 힘껏 끼얹어요. (화면: E로 들고 스페이스 · VR: 한 손 쥐기 버튼으로 들고, 다른 손도 쥐기 버튼으로 잡은 뒤 불 쪽으로 휙!)',cta:'양동이 가지러',key:'m2ok'},
-  m2run:{pic:'img/m2run.jpg',kicker:'대피',title:'낮은 자세로 비상구까지!',body:'연기는 위로 올라가요. 몸을 낮추고(화면: C 키 · VR: 직접 몸을 숙이거나 B·Y 버튼) 초록색 비상구 표시와 바닥 유도등을 따라 나가요.',cta:'대피 시작',key:'m2ok'},
+  m2run:{kicker:'대피',title:'어둠 속에서 비상구를 찾아요!',body:'불이 번져 전기가 나가고 깜깜해졌어요. 코와 입을 막고, 초록색 비상구 표시등과 바닥 유도등을 찾아 걸어서 밖으로 나가요.',cta:'대피 시작',key:'m2ok'},
 };
 Object.assign(STORY,M2STORY);
 const m2Stars=()=>{ const n=Object.values(M2.goals).filter(v=>v).length; return n>=6?3:n>=4?2:1; };
@@ -2451,9 +2456,9 @@ function updateSpray(dt){ for(let i=0;i<SPN;i++){ if(spr.life[i]<=0){ spr.pos[i*
 function buildFireWorld(){ if(M2.built) return; M2.built=true;
   fireScene.background=new THREE.Color(0x0b0f14); fireScene.environment=scene.environment;
   const R=new THREE.Group(); fireScene.add(R); fireScene.add(sprPts);
-  fireScene.add(new THREE.HemisphereLight(0xfff3e2,0x5a4a3a,0.22));
+  M2.hemi=new THREE.HemisphereLight(0xfff3e2,0x5a4a3a,0.22); fireScene.add(M2.hemi); M2.lamps=[];
   [[-2.5,-1.5],[2.5,-1.5],[0,2.2]].forEach(([x,z])=>{ const l=new THREE.PointLight(0xffead0,3.2,0,2); l.position.set(x,HC-0.3,z); fireScene.add(l);
-    cyl(0.26,0.28,0.05,MAT.white,x,HC-0.025,z,R); cyl(0.23,0.23,0.012,emissive(0xfff1dc,1.4),x,HC-0.055,z,R).castShadow=false; });
+    cyl(0.26,0.28,0.05,MAT.white,x,HC-0.025,z,R); const lm=cyl(0.23,0.23,0.012,emissive(0xfff1dc,1.4),x,HC-0.055,z,R); lm.castShadow=false; M2.lamps.push({l,lm}); });
   plane(10,8,MAT.floor,0,0,0,0,-Math.PI/2,R); plane(4,3,MAT.kitFloor,3,0.002,-2.5,0,-Math.PI/2,R); plane(10,8,MAT.ceiling,0,HC,0,0,Math.PI/2,R);
   const wb=(cx,cz,sx,sz)=>{ const g=new THREE.BoxGeometry(sx,HC,sz); uvWorld(g,sx,HC,sz,1.4); const m=new THREE.Mesh(g,MAT.plaster); m.position.set(cx,HC/2,cz); R.add(m); fireSolids.push([cx-sx/2,cx+sx/2,cz-sz/2,cz+sz/2]); };
   wb(0,-4-T/2,10+2*T,T); wb(0,4+T/2,10+2*T,T); wb(-5-T/2,0,T,8); wb(5+T/2,0,T,8);
@@ -2484,9 +2489,9 @@ function buildFireWorld(){ if(M2.built) return; M2.built=true;
   rbox(1.0,2.1,0.06,M(0x3e6e58,{roughness:.4,metalness:.3}),-3.5,1.05,3.96,R,0.01); rbox(0.08,0.14,0.04,MAT.chrome,-3.15,1.0,3.92,R,0.01);
   { const c=cvs(512,200), x=c.getContext('2d'); x.fillStyle='#1fa35b'; x.fillRect(0,0,512,200); x.fillStyle='#fff'; x.font=`900 92px "Noto Sans KR"`; x.textAlign='center'; x.fillText('비상구',300,135);
     x.beginPath(); x.arc(70,50,18,0,7); x.fill(); x.lineWidth=16; x.strokeStyle='#fff'; x.lineCap='round'; x.beginPath(); x.moveTo(70,75); x.lineTo(60,125); x.lineTo(90,165); x.moveTo(60,125); x.lineTo(30,165); x.moveTo(40,95); x.lineTo(100,95); x.stroke();
-    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; const s=plane(0.75,0.3,new THREE.MeshBasicMaterial({map:t,toneMapped:false}),-3.5,2.3,3.93,Math.PI,0,R); s.castShadow=false;
-    const gl=glow(-3.5,2.3,3.85,1.2,0x3dff8a,R); gl.material.opacity=.6; }
-  M2.guides=[]; for(let i=0;i<9;i++){ const x=2.0-i*0.65; const b=rbox(0.18,0.01,0.06,new THREE.MeshBasicMaterial({color:0x3dff8a,toneMapped:false}),x,0.006,3.55,R,0); M2.guides.push(b); }
+    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; const s=plane(0.75,0.3,new THREE.MeshBasicMaterial({map:t,toneMapped:false,fog:false}),-3.5,2.3,3.93,Math.PI,0,R); s.castShadow=false;
+    const gl=glow(-3.5,2.3,3.85,1.2,0x3dff8a,R); gl.material.opacity=.6; gl.material.fog=false; M2.exitGlow=gl; }
+  M2.guides=[]; for(let i=0;i<9;i++){ const x=2.0-i*0.65; const b=rbox(0.18,0.01,0.06,new THREE.MeshBasicMaterial({color:0x3dff8a,toneMapped:false,fog:false}),x,0.006,3.55,R,0); M2.guides.push(b); }
   // 소화기 보관함 (남쪽 벽, 시작 위치 뒤)
   rbox(1.95,1.25,0.28,M(0xb3261e,{roughness:.45}),2.75,0.8,3.84,R,0.02); rbox(1.85,0.05,0.4,M(0x8a1c16),2.75,0.18,3.7,R,0.01); fireSolids.push([1.75,3.75,3.6,4]);
   { const s=labelSprite('소화기 보관함','알맞은 것을 골라요',0.9); s.position.set(2.75,1.75,3.7); R.add(s); }
@@ -2522,7 +2527,7 @@ function m2Reset(){ makeM2Q(); for(const k of Object.keys(solved)) if(k.startsWi
   M2.stage=0; M2.goals={report:false,elec:false,oil:false,paper:false,evac:false,smoke:true}; M2.firstPick={}; M2.smokeT=0; M2.reignited=false; M2.crouch=false;
   for(const f of Object.values(M2.fires)){ f.lit=false; f.hp=0; f.boost=0; } M2.curtain.material=MAT.linen;
   m2Drop(); for(const id in M2.rack) M2.rack[id].model.visible=true; fireScene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); });
-  M2.smoke.material.opacity=0; M2.smoke2.material.opacity=0; M2.smoke.position.y=HC-0.05; M2.smoke2.position.y=HC-0.3; fireScene.fog=null;
+  M2.smoke.material.opacity=0; M2.smoke2.material.opacity=0; M2.smoke.position.y=HC-0.05; M2.smoke2.position.y=HC-0.3; fireScene.fog=null; m2Dark(false);
   for(const b of M2.guides) b.visible=false; for(const sp of M2.puffs) sp.material.opacity=0;
   m2Cap('소방 훈련장'); updatePassUI(); }
 function m2Leave(){ if(XP.kind==='fire') xpStop(); m2SprayStop(); m2Drop(); m2Alarm(false); activeSolids=solids; M2.crouch=false; document.body.classList.remove('fire');
@@ -2680,6 +2685,9 @@ function m2SprayStart(){ if(world!=='fire'||panel.visible) return; if(!M2.held){
   if(M2.spraying) return; M2.spraying=true; M2.pass.squeeze=true; updatePassUI();
   if(audioOn){ M2.sprSnd=loopSnd(NOISE,'bandpass',M2.heldId==='water'?900:2200,.7); setG(M2.sprSnd,M2.heldId==='water'?0.35:0.28); } }
 function m2SprayStop(){ M2.spraying=false; M2.sprayHand=null; if(M2.sprSnd){ try{ M2.sprSnd.g.gain.setTargetAtTime(0,actx.currentTime,.05); M2.sprSnd.s.stop(actx.currentTime+0.3); }catch(e){} M2.sprSnd=null; } }
+// 대피 단계: 불이 번져 전기가 나간 것처럼 어둡게(주변이 조금은 보일 만큼). 비상구 표시등은 더 밝게
+function m2Dark(on){ if(!M2.hemi) return; if(on&&fireScene.environment){ M2.env=fireScene.environment; fireScene.environment=null; } else if(!on&&M2.env){ fireScene.environment=M2.env; M2.env=null; }   // 장면 전체를 밝히는 환경광도 끈다
+  fireScene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); }); M2.hemi.intensity=on?0.3:0.22; for(const {l,lm} of M2.lamps){ l.intensity=on?0:3.2; lm.material.emissiveIntensity=on?0.05:1.4; } if(M2.exitGlow) M2.exitGlow.material.opacity=on?0.95:0.6; }
 function m2Crouch(on){ M2.crouch=on; if(renderer.xr.isPresenting) rig.position.y=seatLift()+(on?-0.55:0); toast(on?'낮은 자세':'일어섰어요'); wristDirty=true; }
 function updatePassUI(){ const el=document.getElementById('pass'); el.querySelectorAll('li').forEach(li=>li.classList.toggle('on',!!M2.pass[li.dataset.k]));
   document.getElementById('charge').style.width=`${Math.round(M2.charge*100)}%`;
@@ -2705,8 +2713,8 @@ function m2Answer(i){ const hz=ui.hz; if((tried[hz.id]||[]).includes(i)) return;
   (tried[hz.id]=tried[hz.id]||[]).push(i); fadeTo(0.5,0.12,0xff3b2f,()=>fadeTo(0,0.5)); haptic(0.8,250); if(audioOn) fireSound(); showPanel('fail',hz); }
 function m2Next(hz){ hidePanel();
   if(hz.id==='m2report'){ M2.goals.report=!!solved.m2report; M2.stage=2; showStory('m2pick'); m2Cap('뒤쪽 빨간 보관함에서 소화기를 골라요'); }
-  else if(hz.id==='m2evac'){ M2.goals.evac=!!solved.m2evac; M2.stage=6; m2Drop(); showStory('m2run'); m2Cap('낮은 자세로 초록 비상구까지!'); for(const b of M2.guides) b.visible=true; for(const sp of M2.puffs) sp.material.opacity=0.75;
-    fireScene.fog=new THREE.Fog(0x2c2c30,0.8,7); fireScene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); }); M2.smokeY=HC-0.7; }
+  else if(hz.id==='m2evac'){ M2.goals.evac=!!solved.m2evac; M2.stage=6; m2Drop(); showStory('m2run'); m2Cap('깜깜해졌어요! 초록 비상구 표시등을 찾아 나가요'); for(const b of M2.guides) b.visible=true; for(const sp of M2.puffs) sp.material.opacity=0.75;
+    fireScene.fog=new THREE.Fog(0x07090c,1.2,10); m2Dark(true); fireScene.traverse(o=>{ const m=o.material; if(m) (Array.isArray(m)?m:[m]).forEach(x=>x.needsUpdate=true); }); M2.smokeY=HC-0.7; }
 }
 // 사고 장면(틀린 소화기): '만약 이렇게 했다면'
 function m2Fail(kind,title,body){ m2SprayStop(); const f=M2.fires[m2FireNow()]; f.hp=1; f.boost=kind==='fire'?1.2:0.3;
@@ -2783,16 +2791,16 @@ function updateM2(dt,t,vr){
     } }
   M2.warnT=Math.max(0,M2.warnT-dt);
   // 대피: 연기가 내려오고, 서 있으면 연기를 마신다
-  if(M2.stage===6){ M2.smokeY=Math.max(1.25,M2.smokeY-dt*0.2); M2.smoke.position.y=M2.smokeY; M2.smoke2.position.y=M2.smokeY+0.3; M2.smoke.material.opacity=0.82; M2.smoke2.material.opacity=0.7; for(const [i,sp] of M2.puffs.entries()){ sp.position.y=M2.smokeY+0.1+(i%4)*0.22; sp.position.x+=Math.sin(t*0.3+i)*0.002; }
+  if(M2.stage===6){ M2.smokeY=HC-0.06;   // 연기층은 천장에 붙여 비상구 표시등을 가리지 않게
+    M2.smoke.position.y=M2.smokeY; M2.smoke2.position.y=M2.smokeY+0.3; M2.smoke.material.opacity=0.35; M2.smoke2.material.opacity=0.25; for(const [i,sp] of M2.puffs.entries()){ sp.position.y=M2.smokeY+0.1+(i%4)*0.22; sp.position.x+=Math.sin(t*0.3+i)*0.002; }
     for(const [i,b] of M2.guides.entries()) b.material.color.setHex(Math.floor(t*4-i*0.5)%3===0?0xbfffd8:0x3dff8a);
-    viewCam().getWorldPosition(_cv); const headY=_cv.y, low=M2.crouch||(vr&&headY-rig.position.y<1.05);
-    if(!low&&headY>M2.smokeY-0.15){ M2.smokeT+=dt; M2.coughT-=dt; if(M2.coughT<=0){ M2.coughT=1.6; toast('콜록! 연기를 마셨어요. 몸을 낮춰요 (C)'); if(audioOn) noiseHit(sfxIn,{freq:500,dur:.25,peak:.5}); fadeTo(0.35,0.1,0x2a2a2e,()=>fadeTo(0,0.5)); } }
+    // 서서 걸어 나간다 (앉기·낮은 자세 판정 없음)
     if(Math.hypot(player.x-M2.exit.x,player.z-M2.exit.z)<0.9) m2Finish(); }
   if(M2.stage===5||M2.stage===6){ M2.curtain.visible=true; }
   // 반짝이: 지금 가야 할 곳 위에서 맴돈다
   let gp=null; if(M2.stage===2||M2.stage===3){ gp=M2.held?(target?target.base:null):new THREE.Vector3(2.75,1.2,3.4); }
   else if(M2.stage===4){ gp=M2.heldId==='water'&&M2.charge>0?target?.base:new THREE.Vector3(EXT.water.x,1.0,3.4); }
-  else if(M2.stage===6) gp=new THREE.Vector3(M2.exit.x,1.0,M2.exit.z);
+  // 대피(6단계)는 반짝이 없이 비상구 표시등을 스스로 찾는다
   M2.guide.visible=!!gp; if(gp){ M2.guide.position.lerp(_cv.set(gp.x,gp.y+0.6+Math.sin(t*3)*0.06,gp.z),Math.min(1,dt*3)); }
   // 화면 표시
   const show=M2.stage>=2&&M2.stage<=4; document.getElementById('pass').hidden=!show||vr||M2.heldId==='water'; document.getElementById('cross').hidden=!(show&&M2.held)||vr||panel.visible; document.getElementById('fireBtns').hidden=!(show&&M2.held&&TOUCH)||vr;
@@ -2983,7 +2991,7 @@ function buildBagWorld(){ if(B3.built) return; B3.built=true;
   rbox(1.6,0.04,0.65,MAT.oak,-2.9,0.73,-4.12,R,0.01); [[-0.75,-0.28],[0.75,-0.28],[-0.75,0.28],[0.75,0.28]].forEach(([a,b])=>rbox(0.04,0.71,0.04,MAT.walnut,-2.9+a,0.355,-4.12+b,R,0.008)); S(-3.7,-2.1,-4.5,-3.78);
   rbox(0.5,0.45,0.45,MAT.sofa,-2.9,0.225,-3.45,R,0.04); rbox(0.5,0.5,0.06,MAT.sofa,-2.9,0.7,-3.2,R,0.03);
   plane(1.0,0.7,M(0xffffff,{map:paintTex,roughness:.8}),-2.9,1.65,-4.43,0,0,R);
-  rbox(0.35,1.6,1.2,MAT.walnut,-5.8,0.8,-1.2,R,0.01); [0.4,0.85,1.3].forEach(y=>rbox(0.33,0.025,1.14,MAT.oak,-5.78,y,-1.2,R,0.004)); S(-6,-5.6,-1.8,-0.6);
+  rbox(0.05,1.6,1.2,MAT.walnut,-5.95,0.8,-1.2,R,0.005); for(const z of [-1.78,-0.62]) rbox(0.35,1.6,0.04,MAT.walnut,-5.8,0.8,z,R,0.004); rbox(0.35,0.04,1.2,MAT.walnut,-5.8,1.58,-1.2,R,0.004); rbox(0.35,0.06,1.2,MAT.walnut,-5.8,0.03,-1.2,R,0.004); /* 앞이 열린 책장 */ [0.4,0.85,1.3].forEach(y=>rbox(0.33,0.025,1.14,MAT.oak,-5.78,y,-1.2,R,0.004)); S(-6,-5.6,-1.8,-0.6);
   rbox(0.6,2.0,1.3,MAT.lacquer,-1.4,1.0,-3.8,R,0.01); rbox(0.02,0.3,0.03,MAT.brass,-1.71,1.0,-3.75,R,0.005); S(-1.7,-1.06,-4.5,-3.15);
   // 거실: 소파, 탁자, TV장, 수납장
   rbox(2.4,0.42,0.9,MAT.sofa,2.2,0.21,-3.95,R,0.05); rbox(2.4,0.55,0.22,MAT.sofa,2.2,0.62,-4.36,R,0.05); S(1.0,3.4,-4.5,-3.5);
@@ -3082,7 +3090,6 @@ function b3Interact(){ if(B3.stage!==2||panel.visible) return; if(B3.near==='doo
 /* ---------- 진행 ---------- */
 function b3Action(key){
   if(key==='b3next'){ if(B3.edu<B3EDU.length-1){ B3.edu++; showPanel('b3edu'); } else showStory('b3mission'); }
-  else if(key==='b3skip') showStory('b3mission');
   else if(key==='b3start') b3Quake();
   else if(key==='b3go'){ hidePanel(); B3.stage=2; B3.timerOn=true; B3.timeLeft=B3_SEC; timerEl.hidden=false; timerEl.textContent=b3Time(B3_SEC); travelCap.textContent=B3.room?B3.room.name:''; travelCap.hidden=true; b3Hud(); toast('물건 가까이 가서 눌러 가방에 담아요. 고르면 잘 골랐는지 알려 줘요'); }
   else if(key==='b3close'){ hidePanel(); }
