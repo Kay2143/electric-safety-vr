@@ -372,6 +372,10 @@ const posterTex = mkTex((()=>{ const w=360,h=512,c=cvs(w,h), x=c.getContext('2d'
   x.fillStyle='#e9a23b'; x.beginPath(); x.arc(240,170,70,0,7); x.fill(); x.strokeStyle='#f6d28b'; x.lineWidth=8; x.beginPath(); x.ellipse(240,170,115,28,-.3,0,7); x.stroke();
   x.fillStyle='#4fa3e0'; x.beginPath(); x.arc(90,330,36,0,7); x.fill(); x.fillStyle='#d9534f'; x.beginPath(); x.arc(270,380,18,0,7); x.fill();
   x.fillStyle='#fff'; x.font='400 44px "Black Han Sans",sans-serif'; x.fillText('우주 탐험',30,470); return c; })());
+// 픽스버스로 만든 그림을 캔버스 위에 덮어 그림 (못 불러오면 원래 그림 그대로)
+function imgOnTex(tex,src){ const im=new Image(); im.onload=()=>{ const c=tex.image, x=c.getContext('2d'), k=Math.max(c.width/im.width,c.height/im.height), w=im.width*k, h=im.height*k;
+  x.drawImage(im,(c.width-w)/2,(c.height-h)/2,w,h); tex.needsUpdate=true; }; im.src=src; }
+imgOnTex(paintTex,'img/paint.jpg'); imgOnTex(posterTex,'img/poster.jpg'); imgOnTex(tvTex,'img/tv.jpg');
 const kidRugTex = mkTex((()=>{ const c=cvs(512,512), x=c.getContext('2d'); ['#f2c14e','#f78154','#4d9078','#5fa8d3','#f2e8cf'].forEach((col,i)=>{ x.fillStyle=col; x.beginPath(); x.arc(256,256,256-i*48,0,7); x.fill(); }); speckle(x,512,512,40000,.07,2); return c; })());
 
 /* ================= 재질 ================= */
@@ -1174,10 +1178,10 @@ const fixed={};    // 정답을 골라 고친 위험
 const tried={};    // 위험마다 이미 골라 본 틀린 보기
 // 이야기 카드: 단계가 바뀔 때 보여 준다
 const STORY={
-  call:{kicker:'엄마의 전화',title:'"억지로 올리지 마!"',body:'"차단기가 자꾸 내려가는 건 전기가 어딘가에 문제가 있다는 뜻이야. 문제가 있는 곳을 다 찾아서 해결한 다음에 올려야 해." 손전등을 들고 반짝이를 따라가 위험 5가지를 찾아요.',cta:'손전등 켜고 출발',key:'go'},
-  allfixed:{kicker:'2막 끝',title:'위험 5가지를 모두 고쳤어요',body:'이제 전기가 새는 곳이 없어요. 현관 분전반으로 돌아가 마른 손으로 누전차단기를 올려요.',cta:'분전반으로 가기',key:'ok'},
-  restore:{kicker:'분전반',title:'누전차단기를 올릴까요?',body:'손이 말라 있는지 확인했어요. 레버를 위로 "딸깍" 올려요.',cta:'차단기 올리기',key:'raise'},
-  rescue:{kicker:'3막 · 긴급 상황',title:'"으악!" 민준이 방에서 비명이!',body:`전기가 돌아오자 친구가 고장 난 선풍기를 켰다가 감전됐어요. ${RESCUE_SEC}초 안에 민준이 방으로 달려가요!`,cta:'달려가기',key:'run'},
+  call:{pic:'img/st_call.jpg',kicker:'엄마의 전화',title:'"억지로 올리지 마!"',body:'"차단기가 자꾸 내려가는 건 전기가 어딘가에 문제가 있다는 뜻이야. 문제가 있는 곳을 다 찾아서 해결한 다음에 올려야 해." 손전등을 들고 반짝이를 따라가 위험 5가지를 찾아요.',cta:'손전등 켜고 출발',key:'go'},
+  allfixed:{pic:'img/st_allfixed.jpg',kicker:'2막 끝',title:'위험 5가지를 모두 고쳤어요',body:'이제 전기가 새는 곳이 없어요. 현관 분전반으로 돌아가 마른 손으로 누전차단기를 올려요.',cta:'분전반으로 가기',key:'ok'},
+  restore:{pic:'img/st_restore.jpg',kicker:'분전반',title:'누전차단기를 올릴까요?',body:'손이 말라 있는지 확인했어요. 레버를 위로 "딸깍" 올려요.',cta:'차단기 올리기',key:'raise'},
+  rescue:{pic:'img/st_rescue.jpg',kicker:'3막 · 긴급 상황',title:'"으악!" 민준이 방에서 비명이!',body:`전기가 돌아오자 친구가 고장 난 선풍기를 켰다가 감전됐어요. ${RESCUE_SEC}초 안에 민준이 방으로 달려가요!`,cta:'달려가기',key:'run'},
 };
 
 function wrap(ctx,text,maxW){ const out=[];
@@ -1207,6 +1211,13 @@ function layout(ctx,draw){
   const text=(s,size,weight,color,lh,font=FONT)=>{ ctx.font=`${weight} ${size}px ${font}`; const L=wrap(ctx,s,y<GGH+10?W-GGW+20:W);
     if(draw){ ctx.fillStyle=color; ctx.textBaseline='top'; L.forEach((l,i)=>ctx.fillText(l,X,y+i*lh)); } else sayPush(s); y+=L.length*lh; };
   const gap=n=>{ y+=n; };
+  // 왼쪽 그림(픽스버스로 만든 삽화) + 오른쪽 설명. bullets면 줄마다 '· '를 붙인다
+  const picBlock=(src,body,bullets)=>{ const im=stImg(src), iw=300, ih=400, y0=y, tx=X+iw+32, tw=W-iw-32; let ty=y0;
+    if(draw&&im.complete&&im.naturalWidth){ ctx.save(); rr(ctx,X,y0,iw,ih,18); ctx.clip(); ctx.drawImage(im,X,y0,iw,ih); ctx.restore();
+      rr(ctx,X,y0,iw,ih,18); ctx.lineWidth=3; ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.stroke(); }
+    (bullets?body.split('\n').map(l=>'· '+l):[body]).forEach(s2=>{ ctx.font=`500 30px ${FONT}`; const L=wrap(ctx,s2,tw-(ty<GGH+10?GGW-20:0));
+      if(draw){ ctx.fillStyle=bullets?'#e2eaef':'#c9d6df'; ctx.textBaseline='top'; L.forEach((l,i)=>ctx.fillText(l,tx,ty+i*44)); } else sayPush(s2); ty+=L.length*44+(bullets?10:0); });
+    y=Math.max(y0+ih,ty); };
   const option=(label,i,key,state)=>{ if(!draw&&state!=='used'){ sayPush(typeof i==='string'?i:(i+1)+'번'); sayPush(label); } ctx.font=`500 30px ${FONT}`; const L=wrap(ctx,label,W-120); const h=L.length*42+36;
     if(draw){ const hov=ui.hover===key; ctx.globalAlpha=state==='used'?0.4:1;
       rr(ctx,X,y,W,h,18); ctx.fillStyle= state==='right'?'#143d29': state==='wrong'?'#4a1d18': hov?'#2a4659':'#1c3140'; ctx.fill();
@@ -1254,7 +1265,7 @@ function layout(ctx,draw){
         tl(st,28,'500','#e2eaef',40,`${i+1}단계, ${st}`,48); ty+=6; });
       ty+=10; tl(s.tail,28,'700','#ff8a7a',40);
       y=Math.max(y0+ih,ty); gap(32);
-    } else { text(s.body,31,'500','#c9d6df',46); gap(s.fam?14:32); if(s.fam){ text(s.fam,33,'700','#ffc928',46); gap(28); } }
+    } else { if(s.pic) picBlock(s.pic,s.body); else text(s.body,31,'500','#c9d6df',46); gap(s.fam?14:32); if(s.fam){ text(s.fam,33,'700','#ffc928',46); gap(28); } }
     cta(s.cta,s.key);
   } else if(ui.mode==='question'){
     const hz=ui.hz, used=tried[hz.id]||[];
@@ -1315,7 +1326,7 @@ function layout(ctx,draw){
     const D=DEPART[MODE];
     text(D.kicker,30,'400','#ffc928',40,DFONT); gap(6);
     text(D.title,56,'400','#f1f5f7',68,DFONT); gap(14);
-    text(D.body,31,'500','#c9d6df',46); gap(22);
+    if(D.pic) picBlock(D.pic,D.body); else text(D.body,31,'500','#c9d6df',46); gap(22);
     cta('꽁드리와 출발!','go_intro');
   } else if(ui.mode==='travel'){
     text('다음 미션',30,'400','#ffc928',40,DFONT); gap(6);
@@ -1336,7 +1347,7 @@ function layout(ctx,draw){
     const e=B3EDU[B3.edu];
     text(e.kicker,30,'400','#ffc928',40,DFONT); gap(6);
     text(e.title,48,'400','#f1f5f7',60,DFONT); gap(16);
-    e.body.split('\n').forEach(l=>{ text('· '+l,31,'500','#e2eaef',46); gap(8); }); gap(14);
+    if(e.pic) picBlock(e.pic,e.body,true); else e.body.split('\n').forEach(l=>{ text('· '+l,31,'500','#e2eaef',46); gap(8); }); gap(14);
     if(draw){ for(let i=0;i<B3EDU.length;i++){ ctx.fillStyle=i===B3.edu?'#ffc928':'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.arc(CW/2+(i-(B3EDU.length-1)/2)*34,y+8,9,0,7); ctx.fill(); } } y+=34;
     cta(B3.edu<B3EDU.length-1?'다음':'알겠어요!','b3next'); gap(14); if(B3.edu<B3EDU.length-1) cta('교육 건너뛰기','b3skip',true);
   } else if(ui.mode==='b3bag'){
@@ -1908,10 +1919,10 @@ const TRAVELS=[
 ];
 // 한 가지 체험만 할 때(MODE elec·fire) 처음에 보여 주는 출발 광장 안내
 const DEPART={
-  elec:{kicker:'전기안전 체험',title:'민준이네 집으로 출발!',body:'비 오는 밤, 민준이네 집에 전기가 나갔어요. 신나게 달려가서 반짝이와 함께 집 안의 전기 위험을 찾아 고쳐요.',sign:['전기안전 체험','집 안의 전기 위험을 찾아 고쳐요'],cap:'민준이네 집에 도착!'},
+  elec:{pic:'img/st_elec_depart.jpg',kicker:'전기안전 체험',title:'민준이네 집으로 출발!',body:'비 오는 밤, 민준이네 집에 전기가 나갔어요. 신나게 달려가서 반짝이와 함께 집 안의 전기 위험을 찾아 고쳐요.',sign:['전기안전 체험','집 안의 전기 위험을 찾아 고쳐요'],cap:'민준이네 집에 도착!'},
   pick:{sign:['안전 체험 VR','A 전기 · B 소방 · C 비상가방']},
-  bag:{kicker:'비상가방 체험',title:'우리 집으로 출발!',body:'한밤중에 지진이 나요. 먼저 꽁드리와 재난 대비 방법을 배우고, 집 안 여러 방을 돌며 비상가방을 싸서 대피해요.',sign:['비상가방 체험','지진! 비상가방을 싸서 대피해요'],cap:'우리 집에 도착!'},
-  fire:{kicker:'소방안전 체험',title:'소방 훈련장으로 출발!',body:'소방 대원이 되어 불의 종류에 맞는 소화기로 불을 끄고, 불이 커지면 낮은 자세로 대피해요.',sign:['소방안전 체험','소화기로 불을 끄고 대피해요'],cap:'소방 훈련장에 도착!'},
+  bag:{pic:'img/st_bag_depart.jpg',kicker:'비상가방 체험',title:'우리 집으로 출발!',body:'한밤중에 지진이 나요. 먼저 꽁드리와 재난 대비 방법을 배우고, 집 안 여러 방을 돌며 비상가방을 싸서 대피해요.',sign:['비상가방 체험','지진! 비상가방을 싸서 대피해요'],cap:'우리 집에 도착!'},
+  fire:{pic:'img/st_fire_depart.jpg',kicker:'소방안전 체험',title:'소방 훈련장으로 출발!',body:'소방 대원이 되어 불의 종류에 맞는 소화기로 불을 끄고, 불이 커지면 낮은 자세로 대피해요.',sign:['소방안전 체험','소화기로 불을 끄고 대피해요'],cap:'소방 훈련장에 도착!'},
 };
 let world='house';                       // 'house' 집 · 'travel' 이동 중 · 'arrive' 도착
 const travelScene=new THREE.Scene();
@@ -2293,11 +2304,11 @@ function makeM2Q(){ M2Q={
 const M2STORY={
   m2intro:{kicker:MODE==='all'?'미션 2 · 소방 체험':'소방 체험',title:'불을 끄는 소방 대원이 되어 볼까요?',img:'img/fire_ext_steps.jpg',lead:'불의 종류에 맞는 소화기를 골라 직접 불을 꺼요.',
     steps:['몸통을 잡고 안전핀을 뽑아요','노즐을 잡고 불 쪽으로 향해요','손잡이를 꽉 움켜쥐어요','바람을 등지고 골고루 쏴요'],tail:'불이 커지면 끄기보다 대피가 먼저예요.',cta:'훈련 시작',key:'m2start'},
-  m2pick:{kicker:'초기 진압',title:'알맞은 소화기를 골라요',body:'멀티탭에서 난 전기 불이에요. 뒤쪽 빨간 소화기 보관함에서 소화기를 하나 골라 집어요. (화면: 가까이 가서 클릭 또는 E · VR: 왼손을 소화기 손잡이에 대고 쥐기 버튼. 그다음 오른손 검지 버튼으로 안전핀을 뽑고, 오른손 쥐기 버튼으로 노즐을 잡아 겨눈 뒤, 검지 버튼을 꾹 눌러 분사해요)',cta:'보관함으로',key:'m2ok'},
-  m2oil:{kicker:'두 번째 불',title:'주방에서 또 불이!',body:'프라이팬의 식용유에 불이 붙었어요. 식용유 불에는 어떤 소화기가 알맞을까요? 들고 있는 것을 쓰거나, 보관함에서 다시 골라도 돼요.',cta:'주방으로',key:'m2ok'},
-  m2reig:{kicker:'다시 불이 붙었어요',title:'식용유 불은 K급 소화기!',body:'분말 소화기로 불꽃은 잡았지만, 기름이 아직 뜨거워서 다시 불이 붙었어요. 식용유 불에는 기름 표면을 덮어 식혀 주는 K급(주방용) 소화기가 알맞아요.',cta:'K급 소화기 받기',key:'m2getk'},
-  m2paper:{kicker:'세 번째 불',title:'휴지통 종이에 불이!',body:'휴지통 속 종이에 불이 붙었어요. 종이·나무·천이 타는 불(일반 화재)은 물로 끌 수 있어요. 보관함의 물 양동이를 들고 가서 불 위로 힘껏 끼얹어요. (화면: E로 들고 스페이스 · VR: 한 손 쥐기 버튼으로 들고, 다른 손도 쥐기 버튼으로 잡은 뒤 불 쪽으로 휙!)',cta:'양동이 가지러',key:'m2ok'},
-  m2run:{kicker:'대피',title:'낮은 자세로 비상구까지!',body:'연기는 위로 올라가요. 몸을 낮추고(화면: C 키 · VR: 직접 몸을 숙이거나 B·Y 버튼) 초록색 비상구 표시와 바닥 유도등을 따라 나가요.',cta:'대피 시작',key:'m2ok'},
+  m2pick:{pic:'img/m2pick.jpg',kicker:'초기 진압',title:'알맞은 소화기를 골라요',body:'멀티탭에서 난 전기 불이에요. 뒤쪽 빨간 소화기 보관함에서 소화기를 하나 골라 집어요. (화면: 가까이 가서 클릭 또는 E · VR: 왼손을 소화기 손잡이에 대고 쥐기 버튼. 그다음 오른손 검지 버튼으로 안전핀을 뽑고, 오른손 쥐기 버튼으로 노즐을 잡아 겨눈 뒤, 검지 버튼을 꾹 눌러 분사해요)',cta:'보관함으로',key:'m2ok'},
+  m2oil:{pic:'img/m2oil.jpg',kicker:'두 번째 불',title:'주방에서 또 불이!',body:'프라이팬의 식용유에 불이 붙었어요. 식용유 불에는 어떤 소화기가 알맞을까요? 들고 있는 것을 쓰거나, 보관함에서 다시 골라도 돼요.',cta:'주방으로',key:'m2ok'},
+  m2reig:{pic:'img/m2reig.jpg',kicker:'다시 불이 붙었어요',title:'식용유 불은 K급 소화기!',body:'분말 소화기로 불꽃은 잡았지만, 기름이 아직 뜨거워서 다시 불이 붙었어요. 식용유 불에는 기름 표면을 덮어 식혀 주는 K급(주방용) 소화기가 알맞아요.',cta:'K급 소화기 받기',key:'m2getk'},
+  m2paper:{pic:'img/m2paper.jpg',kicker:'세 번째 불',title:'휴지통 종이에 불이!',body:'휴지통 속 종이에 불이 붙었어요. 종이·나무·천이 타는 불(일반 화재)은 물로 끌 수 있어요. 보관함의 물 양동이를 들고 가서 불 위로 힘껏 끼얹어요. (화면: E로 들고 스페이스 · VR: 한 손 쥐기 버튼으로 들고, 다른 손도 쥐기 버튼으로 잡은 뒤 불 쪽으로 휙!)',cta:'양동이 가지러',key:'m2ok'},
+  m2run:{pic:'img/m2run.jpg',kicker:'대피',title:'낮은 자세로 비상구까지!',body:'연기는 위로 올라가요. 몸을 낮추고(화면: C 키 · VR: 직접 몸을 숙이거나 B·Y 버튼) 초록색 비상구 표시와 바닥 유도등을 따라 나가요.',cta:'대피 시작',key:'m2ok'},
 };
 Object.assign(STORY,M2STORY);
 const m2Stars=()=>{ const n=Object.values(M2.goals).filter(v=>v).length; return n>=6?3:n>=4?2:1; };
@@ -2769,13 +2780,13 @@ const B3ITEMS=[
 const B3I=Object.fromEntries(B3ITEMS.map(i=>[i.id,i]));
 // 시작 전 교육
 const B3EDU=[
-  {kicker:'재난 안전 교육 1',title:'지진이 나면 이렇게!',body:'흔들리는 동안에는 튼튼한 탁자 아래로 들어가 머리를 보호해요.\n흔들림이 멈추면 가스와 전기를 끄고, 문을 열어 나갈 길을 만들어요.\n밖으로 나갈 때는 엘리베이터 대신 계단으로, 건물에서 떨어진 넓은 곳(운동장, 공원)으로 가요.'},
+  {pic:'img/b3edu1.jpg',kicker:'재난 안전 교육 1',title:'지진이 나면 이렇게!',body:'흔들리는 동안에는 튼튼한 탁자 아래로 들어가 머리를 보호해요.\n흔들림이 멈추면 가스와 전기를 끄고, 문을 열어 나갈 길을 만들어요.\n밖으로 나갈 때는 엘리베이터 대신 계단으로, 건물에서 떨어진 넓은 곳(운동장, 공원)으로 가요.'},
   {kicker:'재난 안전 교육 2',title:'비상가방은 왜 필요할까요?',body:'큰 재난이 나면 구조대와 구호물품이 오기까지 짧게는 하루, 길게는 사흘이 넘게 걸려요.\n그동안 우리 가족이 버틸 물건을 미리 가방에 싸서 현관 가까이 두어요.'},
   {kicker:'재난 안전 교육 3',title:'가방 쌀 때 기억할 세 가지',body:'무게: 메고 뛸 수 있을 만큼만! 가방을 가득 채우지 않아요.\n순서: 물, 비상식량, 응급키트, 불빛, 호루라기, 마스크 같은 생존 필수품을 먼저 챙기고, 무게가 남으면 나머지를 넣어요.\n우리 가족: 매일 먹는 약, 여분 안경, 아기 분유, 반려동물 사료처럼 우리 가족에게만 필요한 물건도 챙겨요.'},
   {kicker:'재난 안전 교육 4',title:'오늘 쌀 가방',body:'오늘 가방은 평범한 백팩이에요. 메고 뛸 수 있는 6kg까지만 담아요.\n같은 일을 하는 물건이면 더 가벼운 것을 골라요. 전기가 있어야 쓰는 물건, 다칠 수 있는 물건은 두고 가요.\n물건을 고르면 왜 좋은지, 왜 두고 가야 하는지 바로 알려 줘요.'},
 ];
 function b3SetFam(id){ B3.fam=B3FAM.find(f=>f.id===id)||B3FAM[0];
-  STORY.b3mission={kicker:'비상가방 체험',title:'미션: 3분 안에 비상가방을 싸라!',body:'곧 지진이 나요. 흔들림이 멈추면 집 안 여러 방을 돌며 비상가방을 싸서 현관문으로 대피해요. 가방은 6kg까지! 물건을 고르면 잘 골랐는지 바로 알려 줘요.',fam:`오늘 우리 가족: ${B3.fam.title}. ${B3.fam.desc}`,cta:'미션 시작',key:'b3start'}; }
+  STORY.b3mission={pic:'img/b3mission.jpg',kicker:'비상가방 체험',title:'미션: 3분 안에 비상가방을 싸라!',body:'곧 지진이 나요. 흔들림이 멈추면 집 안 여러 방을 돌며 비상가방을 싸서 현관문으로 대피해요. 가방은 6kg까지! 물건을 고르면 잘 골랐는지 바로 알려 줘요.',fam:`오늘 우리 가족: ${B3.fam.title}. ${B3.fam.desc}`,cta:'미션 시작',key:'b3start'}; }
 b3SetFam('grandma');
 STORY.b3quake={kicker:'긴급재난문자',title:'지진 발생! 흔들림이 멈췄어요',body:'[행정안전부] 지진이 발생했어요. 낙하물에 주의하고, 비상가방을 챙겨 넓은 곳으로 대피하세요. 정전이 되어 비상등만 켜져 있어요. 3분 안에 가방을 싸서 현관문으로 나가요!',cta:'가방 싸기 시작',key:'b3go'};
 
